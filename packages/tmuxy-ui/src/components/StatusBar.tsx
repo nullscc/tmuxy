@@ -45,12 +45,18 @@ export type RenderTabline = (props: { children: ReactNode }) => ReactNode;
  * leaves out the link's round trip: its bottom view, or held sideways its
  * left column, carries it.
  */
-export function TabStripActions({ latency = true }: { latency?: boolean }) {
+export function TabStripActions({ phoneMenu }: { phoneMenu?: ReactNode }) {
   const entries = useBarAreas(TOPBAR_AREAS);
-  const scope: TopBarScope = { dockedLeft: false, dockedRight: false, latency };
+  const scope: TopBarScope = {
+    dockedLeft: false,
+    dockedRight: false,
+    latency: !phoneMenu,
+    hideOverview: Boolean(phoneMenu),
+  };
   return (
     <div className="statusbar-actions">
       <TopBarItems area="topbar.actions" entries={entries} scope={scope} />
+      {phoneMenu}
     </div>
   );
 }

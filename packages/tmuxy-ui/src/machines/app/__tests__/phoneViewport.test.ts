@@ -30,7 +30,6 @@ function phone() {
     context: {
       phoneLayout: true,
       phoneZoom: 1,
-      phoneCollapsed: false,
       reportedSize: { cols: 80, rows: 24 },
     },
     actors: { tmuxActor: tmux.logic },
@@ -168,9 +167,9 @@ describe('phone viewport ownership', () => {
 
   it('keeps a claim accepted after switching tabs, until a later claim actually replaces it', () => {
     const { actor, state, requests, answer, doubleTap } = phone();
+    doubleTap(pane);
     actor.send({ type: 'PHONE_SET_VIEWPORT_OWNER', claim: true });
     actor.send(grid(45, otherWindow));
-    actor.send({ type: 'SET_PHONE_SPLIT', zoom: 2, collapsed: false });
     answer(0);
     expect(state().gridFontSize).toBe(7.9);
     expect(state().phoneZoom).toBe(2);
@@ -182,7 +181,7 @@ describe('phone viewport ownership', () => {
     answer(1);
     actor.send({ type: 'PHONE_SET_VIEWPORT_OWNER', claim: true });
     answer(2, 'This window has manual sizing');
-    actor.send({ type: 'SET_PHONE_SPLIT', zoom: 2, collapsed: false });
+    doubleTap(otherPane);
     actor.send(grid(45));
     expect(state().gridFontSize).toBe(14);
     expect(state().phoneZoom).toBe(1);

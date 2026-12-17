@@ -1,7 +1,6 @@
 /**
  * The phone's zoom with the keyboard up and down, upright and sideways.
- * Upright, the bar under the keys moves down with the zoom. No headless
- * browser draws a keyboard, so the stories bring up a mock one
+ * No headless browser draws a keyboard, so the stories bring up a mock one
  * (keyboardMock.ts): the screen loses its height and a keyboard is drawn there.
  */
 
@@ -61,7 +60,7 @@ export const ZoomShowsEveryRow: Story = {
       story: { inline: false, iframeHeight: 844 },
       description: {
         story:
-          'A double tap zooms the terminal to twice its size, its status line with it, and the bar under the keys moves down to match: the bottom view gives up the room, so every row is on screen at once and the view scrolls sideways only; the key row stays under it. A keyboard coming up cuts the terminal short and it scrolls to keep the cursor’s row in view above the keyboard.',
+          'A double tap zooms the terminal to twice its size, its status line with it. With the keyboard away, every row is on screen at once and the view scrolls sideways only; the key row stays under it. A keyboard coming up cuts the terminal short and it scrolls to keep the cursor’s row in view above the keyboard.',
       },
     },
   },
@@ -75,7 +74,6 @@ export const ZoomShowsEveryRow: Story = {
     );
     await phoneGridSettled(canvasElement);
     const before = box(canvasElement.querySelector('.phone-pty .pane-container'));
-    const barBefore = box(canvasElement.querySelector('[data-testid="phone-divider"]'));
     doubleTapTerminal(canvasElement);
 
     await waitFor(() => {
@@ -83,11 +81,10 @@ export const ZoomShowsEveryRow: Story = {
       expect(ctx().phoneZoom).toBe(2);
     });
     await waitFor(() => {
-      const bar = box(canvasElement.querySelector('[data-testid="phone-divider"]'));
-      expect(bar.top).toBeGreaterThan(barBefore.top + before.height * 0.9);
       // The status line is part of the picture: twice its size too.
       const line = box(canvasElement.querySelector('.phone-pty .tmux-status-bar'));
       expect(line.height).toBeCloseTo(2 * PHONE_STATUS_HEIGHT, 0);
+      expect(line.bottom).toBeGreaterThan(before.bottom + before.height * 0.9);
     });
     const viewport = canvasElement.querySelector('.phone-zoom-viewport') as HTMLElement;
     const term = canvasElement.querySelector('.phone-pty') as HTMLElement;
@@ -123,12 +120,12 @@ export const ZoomShowsEveryRow: Story = {
       putAway();
     }
 
-    // A double tap again: back to the grid's own size, and the bar with it.
+    // A double tap again restores the grid's own size.
     doubleTapTerminal(canvasElement);
     await waitFor(() => {
       expect(canvasElement.querySelector('.phone-pty.is-zoomed')).toBeNull();
-      expect(box(canvasElement.querySelector('[data-testid="phone-divider"]')).top).toBeCloseTo(
-        barBefore.top,
+      expect(box(canvasElement.querySelector('.phone-pty .pane-container')).height).toBeCloseTo(
+        before.height,
         0,
       );
     });

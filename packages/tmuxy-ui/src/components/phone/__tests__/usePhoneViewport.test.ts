@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
+import { focusKeyboardInput, setupMobileKeyboard } from '../../../infra/dom/mobileKeyboard';
+import { pid } from '../../../test/wire';
 import {
   isPinchZoomed,
   pinViewport,
@@ -141,6 +143,67 @@ describe('useCursorInView', () => {
     renderHook(() => useCursorInView({ current: box }, true, '%1 0 3'));
     expect(box.scrollTop).toBe(0);
   });
+
+  it.each([
+    { parked: false, targetRow: 1, targetTop: 300 },
+    { parked: true, targetRow: 0, targetTop: 340 },
+  ])(
+    'reveals the active editor above the keyboard with a hidden cursor (parked=$parked)',
+    ({ parked, targetRow, targetTop }) => {
+      let resize = () => {};
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback: ResizeObserverCallback) {
+            resize = () => callback([], this);
+          }
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        },
+      );
+      const box = terminal(400, 0);
+      box.classList.add('is-readable');
+      box.querySelector('.terminal-cursor')!.remove();
+      const live = document.createElement('div');
+      live.className = 'pane-live-screen';
+      const content = document.createElement('pre');
+      content.dataset.terminalCursorRow = String(targetRow);
+      if (parked) content.dataset.terminalCursorParked = 'true';
+      const rows = [0, 300, 340].map((top) => {
+        const line = document.createElement('div');
+        line.getBoundingClientRect = () =>
+          ({ top: top - box.scrollTop, bottom: top + 13 - box.scrollTop, height: 13 }) as DOMRect;
+        return line;
+      });
+      content.append(...rows);
+      live.appendChild(content);
+      box.querySelector('.pane-active')!.appendChild(live);
+
+      const detachKeyboard = setupMobileKeyboard(() => {});
+      const { unmount } = renderHook(() => useCursorInView({ current: box }, true, '%1 0 0'));
+      try {
+        expect(box.scrollTop).toBe(0);
+        focusKeyboardInput(pid('%1'));
+        Object.defineProperty(box, 'clientHeight', { value: 190 });
+        resize();
+        const target = rows[parked ? 2 : targetRow];
+        expect(target.getBoundingClientRect().bottom).toBeLessThanOrEqual(box.clientHeight);
+        expect(box.scrollTop).toBe(targetTop + 13 + 13 - box.clientHeight);
+
+        // The live screen remains mounted behind history. Its cursor must not
+        // move the scroll position while that screen is out of view.
+        live.hidden = true;
+        box.scrollTop = 40;
+        resize();
+        expect(box.scrollTop).toBe(40);
+      } finally {
+        unmount();
+        detachKeyboard();
+        box.remove();
+      }
+    },
+  );
 
   it('leaves the zoom where the tap put it until the cursor moves, then brings its column back', () => {
     vi.stubGlobal(

@@ -4,7 +4,7 @@
  * The smallest viewport any other test opens is 800x600 and no other browser
  * context in the suite has `hasTouch` set — so on a real phone these run
  * nowhere else: the phone layout (infra/dom/phoneLayout.ts — the whole 80 × 25
- * terminal, the key row, and under a bar the tree with its tab bar on top),
+ * terminal, the key row, and an on-demand sheet containing the tree),
  * the hidden input that IS the virtual keyboard (infra/dom/mobileKeyboard.ts,
  * whose `focusMobileInput`
  * returns immediately unless `navigator.maxTouchPoints > 0`), the key row's
@@ -24,6 +24,7 @@ const {
   expectOnScreen,
   swipe,
   boxOf,
+  openPhoneSheet,
 } = require('./helpers/phone');
 const { tmuxWindow } = require('./helpers/tmux-read');
 const {
@@ -67,12 +68,6 @@ describeE2E('Phone width (390px) with a touchscreen', { context: phoneContext(PH
           container: box(container),
           status: box(document.querySelector('.phone-pty .tmux-status-bar')),
           keys: box(document.querySelector('.key-row')),
-          bar: box(document.querySelector('[data-testid="phone-divider"]')),
-          tree: box(document.querySelector('.phone-tree')),
-          tabs: box(document.querySelector('.phone-tabs')),
-          tabNames: [...document.querySelectorAll('.phone-tabs [role="tab"]')].map(
-            (t) => `${t.textContent}${t.getAttribute('aria-selected') === 'true' ? '*' : ''}`,
-          ),
           // The grid as drawn: its cell, the width inside the container's
           // padding, and whether it is the phone's terminal at all.
           grid: log &&
@@ -134,14 +129,11 @@ describeE2E('Phone width (390px) with a touchscreen', { context: phoneContext(PH
     // 4px of padding each side: the grid's outer borders stay on screen.
     expect(layout.grid.containerWidth).toBeCloseTo(PHONE.width - 8, 0);
     expect(layout.pane.left).toBeGreaterThanOrEqual(1);
-    // Top to bottom: the grid, tmux's line as its 25th row, the keys, then
-    // the sheet: its handle, the tab bar — the menu, the tree in front, the
-    // side pane — and the tree under it down to the screen's bottom.
+    // The grid, tmux's line as its 25th row, and the keys.
     expectOnScreen(layout.status, 'the status line');
     expect(layout.status.left).toBeCloseTo(0, 0);
     expect(layout.status.width).toBeCloseTo(PHONE.width, 0);
     expectOnScreen(layout.keys, 'the key row');
-    expectOnScreen(layout.tree, 'the tree');
     expect(layout.status.top).toBeGreaterThanOrEqual(
       layout.container.top + layout.container.height - 1,
     );
@@ -151,13 +143,6 @@ describeE2E('Phone width (390px) with a touchscreen', { context: phoneContext(PH
     expect(layout.keyHeights).toHaveLength(12);
     expect(Math.min(...layout.keyHeights)).toBeGreaterThanOrEqual(30);
     expect(Math.max(...layout.keyHeights)).toBeLessThanOrEqual(33);
-    expectOnScreen(layout.bar, "the sheet's handle");
-    expect(layout.bar.top).toBeCloseTo(layout.keys.top + layout.keys.height, 0);
-    expectOnScreen(layout.tabs, 'the tab bar');
-    expect(layout.tabNames).toEqual(['Menu', 'Tree*', 'Side pane']);
-    expect(layout.tabs.top).toBeCloseTo(layout.bar.top + layout.bar.height, 0);
-    expect(layout.tree.top).toBeGreaterThanOrEqual(layout.tabs.top + layout.tabs.height - 1);
-    expect(layout.tree.top + layout.tree.height).toBeCloseTo(PHONE.height, 0);
     // A terminal squeezed to nothing is "on screen" too; it has to be usable.
     expect(layout.pane.height).toBeGreaterThan(200);
 
@@ -364,8 +349,9 @@ describeE2E('Phone width (390px) with a touchscreen', { context: phoneContext(PH
     strip = await stripTabs();
     expect(strip[0].background).toBe('rgba(0, 0, 0, 0)');
 
-    // 5. The tree lists the same tabs, each a thumb's height, and a tap on
+    // 5. Open the sheet to see the tree. It lists the same tabs, each a thumb's height, and a tap on
     //    its second row switches the strip with it.
+    await openPhoneSheet(ctx.page, 'Tree');
     const treeRows = () =>
       ctx.page.evaluate(() =>
         [...document.querySelectorAll('.phone-tree .sidebar-tree-tab')].map((el) => {

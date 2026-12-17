@@ -116,6 +116,8 @@ interface UsePaneTouchOptions {
   copyModeActive: boolean;
   phoneLayout: boolean;
   phoneZoomed: boolean;
+  /** A completed tap on a terminal outside the phone menu also dismisses the menu. */
+  dismissPhoneMenuOnTap?: boolean;
   holdsKeyboard: boolean;
   /** The phone's side pane: a tap brings the keyboard up for it, not just a focus. */
   tapRaisesKeyboard?: boolean;
@@ -157,6 +159,7 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
     copyModeActive,
     phoneLayout,
     phoneZoomed,
+    dismissPhoneMenuOnTap = false,
     holdsKeyboard,
     tapRaisesKeyboard = false,
     forwardScrollToParent,
@@ -434,6 +437,41 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
     ],
   );
 
+  const handleTap = useCallback(
+    (tap: TouchPoint) => {
+      if (dismissPhoneMenuOnTap) {
+        send({ type: 'SET_PHONE_MENU_OPEN', open: false });
+        if (phoneLayout) {
+          // Dismiss in place; leave an open main-terminal keyboard as it is.
+          lastTapRef.current = tap;
+          lastTapToggledRef.current = false;
+          return;
+        }
+      }
+      if (phoneLayout && isDoubleTap(lastTapRef.current, tap)) {
+        // The first tap of the pair toggled the keyboard (a phone brings
+        // its keyboard up only inside the tap's own handler, never a
+        // moment later), so this one puts it back.
+        if (lastTapToggledRef.current) toggleMobileKeyboard(paneId);
+        lastTapRef.current = null;
+        lastTapToggledRef.current = false;
+        haptics.trigger(15);
+        send({ type: 'TOGGLE_PHONE_ZOOM', paneId, x: tap.x, y: tap.y });
+        return;
+      }
+      lastTapRef.current = tap;
+      haptics.trigger(10);
+      send({ type: 'SELECT_PANE', paneId });
+      // It has to be now: a phone brings its keyboard up only inside the
+      // tap's own handler.
+      lastTapToggledRef.current = (phoneLayout || tapRaisesKeyboard) && holdsKeyboard;
+      if (lastTapToggledRef.current) toggleMobileKeyboard(paneId);
+      else if (tapRaisesKeyboard) raiseMobileKeyboard(paneId);
+      else focusMobileInput(paneId);
+    },
+    [send, paneId, phoneLayout, dismissPhoneMenuOnTap, holdsKeyboard, tapRaisesKeyboard],
+  );
+
   const handleTouchEnd = useCallback(
     (e: TouchEvent) => {
       if (!gestureRef.current) return;
@@ -463,26 +501,7 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
           // mousedown would focus the pane wrapper (tabIndex=0), taking focus
           // from the hidden mobile input and closing the keyboard.
           e.preventDefault();
-          if (phoneLayout && isDoubleTap(lastTapRef.current, tap)) {
-            // The first tap of the pair toggled the keyboard (a phone brings
-            // its keyboard up only inside the tap's own handler, never a
-            // moment later), so this one puts it back.
-            if (lastTapToggledRef.current) toggleMobileKeyboard(paneId);
-            lastTapRef.current = null;
-            lastTapToggledRef.current = false;
-            haptics.trigger(15);
-            send({ type: 'TOGGLE_PHONE_ZOOM', paneId, x: tap.x, y: tap.y });
-            return;
-          }
-          lastTapRef.current = tap;
-          haptics.trigger(10);
-          send({ type: 'SELECT_PANE', paneId });
-          // It has to be now: a phone brings its keyboard up only inside the
-          // tap's own handler.
-          lastTapToggledRef.current = (phoneLayout || tapRaisesKeyboard) && holdsKeyboard;
-          if (lastTapToggledRef.current) toggleMobileKeyboard(paneId);
-          else if (tapRaisesKeyboard) raiseMobileKeyboard(paneId);
-          else focusMobileInput(paneId);
+          handleTap(tap);
           return;
         }
       }
@@ -535,7 +554,7 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
         ),
       );
     },
-    [send, paneId, scrollRef, cancelHold, phoneLayout, holdsKeyboard, tapRaisesKeyboard, letGo],
+    [send, scrollRef, cancelHold, letGo, handleTap],
   );
 
   return {

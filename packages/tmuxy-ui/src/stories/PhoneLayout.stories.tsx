@@ -1,19 +1,15 @@
 /**
- * The phone layout, at a 390 × 844 phone's width, over a recording of real
- * tmux at the 80 × 24 grid the layout asks for: upright, the tab strip, the
- * terminal and the keys over a bar a finger drags and the bottom view under
- * its tab bar; held sideways, under the same strip, the tree, the terminal
- * and the side pane side by side over one row of keys. The frame is not the viewport the media query reads, so
- * the story asks for the layout through the config.
+ * Phone layout over a recording of tmux at 80 × 24. The fixture enables
+ * phone layout because its frame is not the media query's viewport.
  */
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, waitFor } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { TmuxyApp } from '../lib';
 import { FixtureApp, FixtureProvider } from './FixtureHarness';
 import { asFixture } from './fixtures/FixtureAdapter';
 import phoneTwoTabs from './fixtures/gen/phone-two-tabs.json';
-import { box, ctx, tapAt } from './phoneStoryHelpers';
+import { box, ctx, openPhonePanel, tapAt } from './phoneStoryHelpers';
 import {
   PHONE_LANDSCAPE_KEYS,
   PHONE_SIDE_MIN,
@@ -57,7 +53,7 @@ export const PhoneKeyboardDown: Story = {
       story: { inline: false, iframeHeight: 844 },
       description: {
         story:
-          'The desktop’s tab strip along the top, both tabs on it, with + and the all-tabs button but no sidebar toggles, app menu or latency badge; the terminal right under it, and the tree under the keys lists the same tabs. The terminal is asked for at 80 × 24 and drawn at the cell that fits 80 columns across the screen, edge to edge; tmux’s line sits under it as row 25, as wide. ctrl latches on one tap, locks on a second and lets go on a third; the tree lists both tabs below the keys.',
+          'The top-right Menu opens a panel over the terminal without resizing it. Tree lists the same tabs as the strip above the 80 × 24 terminal. ctrl latches on one tap, locks on a second and lets go on a third.',
       },
     },
   },
@@ -87,18 +83,15 @@ export const PhoneKeyboardDown: Story = {
       expect(tab.bottom).toBeLessThanOrEqual(box(strip).bottom);
     }
     expect(box(strip.querySelector('.tab-add')).right).toBeLessThanOrEqual(app.right);
-    expect(
-      box(strip.querySelector('[data-testid="tab-overview-toggle"]')).right,
-    ).toBeLessThanOrEqual(app.right);
-    // A phone has no sidebars, and the menu and the round trip are the
-    // bottom view's.
-    for (const absent of [
-      '.sidebar-toggle:not(.tab-overview-toggle)',
-      '.sidebar-title',
-      '.app-menu-button',
-    ]) {
+    const menu = within(strip as HTMLElement).getByRole('button', { name: /^Menu$/ });
+    expect(box(menu).left).toBeGreaterThanOrEqual(box(strip.querySelector('.tab-add')).right);
+    expect(box(menu).right).toBeLessThanOrEqual(app.right);
+    expect(menu.getAttribute('aria-expanded')).toBe('false');
+    for (const absent of ['[data-testid="tab-overview-toggle"]', '.sidebar-title']) {
       expect(strip.querySelector(absent)).toBeNull();
     }
+    expect(canvasElement.querySelector('.phone-menu-popover')).toBeNull();
+    expect(box(canvasElement.querySelector('.key-row')).bottom).toBeCloseTo(app.bottom, 0);
 
     // 80 columns span the screen less 4px of padding each side (the grid's
     // outer borders).
@@ -122,35 +115,35 @@ export const PhoneKeyboardDown: Story = {
       { timeout: 8000 },
     );
 
-    // Top to bottom: the grid, the status line, the keys, then the bottom
-    // view's sheet (its handle, the tab bar, the tree under them).
-    const grid = box(canvasElement.querySelector('.phone-pty .pane-container'));
-    const status = box(canvasElement.querySelector('.phone-pty .tmux-status-bar'));
-    const keys = box(canvasElement.querySelector('.key-row'));
-    const bar = box(canvasElement.querySelector('[data-testid="phone-divider"]'));
-    const lower = box(canvasElement.querySelector('.phone-lower'));
-    const tabBar = box(canvasElement.querySelector('.phone-tabs'));
-    const tree = box(canvasElement.querySelector('.phone-tree'));
-    expect(status.top).toBeGreaterThanOrEqual(grid.bottom - 1);
-    expect(keys.top).toBeGreaterThanOrEqual(status.bottom - 1);
-    expect(lower.top).toBeCloseTo(keys.bottom, 0);
-    expect(bar.top).toBeCloseTo(lower.top, 0);
-    expect(tabBar.top).toBeCloseTo(bar.bottom, 0);
+    const layoutBoxes = () =>
+      ['.phone-pty .pane-container', '.phone-pty .tmux-status-bar', '.key-row'].map((selector) =>
+        box(canvasElement.querySelector(selector)).toJSON(),
+      );
+    const before = layoutBoxes();
+    const panel = await openPhonePanel(canvasElement);
+    await userEvent.click(within(canvasElement).getByRole('tab', { name: 'Tree' }));
+    await waitFor(() =>
+      expect(
+        box(canvasElement.querySelector('.phone-tree [role="treeitem"]')).height,
+      ).toBeGreaterThan(0),
+    );
+
+    // The panel overlays the grid without moving the status line or key row.
+    expect(layoutBoxes()).toEqual(before);
+    expect(box(panel).top).toBeGreaterThanOrEqual(box(strip).bottom);
+    expect(box(panel).bottom).toBeLessThanOrEqual(box(canvasElement.querySelector('.key-row')).top);
+    const tabBar = box(panel.querySelector('.phone-tabs'));
+    const tree = box(panel.querySelector('.phone-tree'));
     expect(tree.top).toBeGreaterThanOrEqual(tabBar.bottom - 1);
     expect(tree.height).toBeGreaterThan(100);
-    expect(lower.bottom).toBeCloseTo(box(canvasElement.querySelector('.app-container')).bottom, 0);
-    const radius = (sel: string, corner: string) =>
-      parseFloat(getComputedStyle(canvasElement.querySelector(sel)!).getPropertyValue(corner));
-    expect(radius('.phone-top', 'border-bottom-left-radius')).toBe(0);
-    expect(radius('.phone-top', 'border-top-left-radius')).toBe(0);
-    expect(radius('.phone-lower', 'border-top-right-radius')).toBeGreaterThan(0);
-    expect(radius('.phone-lower', 'border-bottom-right-radius')).toBe(0);
     // The key row is on the terminal's own background.
     expect(keyRowGround(canvasElement)).toEqual(terminalGround(canvasElement));
     // The tree is the chrome's size, not the terminal's shrunken one.
     const row = canvasElement.querySelector('.phone-tree [role="treeitem"]');
     expect(row).not.toBeNull();
     expect(parseFloat(getComputedStyle(row!).fontSize)).toBeGreaterThanOrEqual(11);
+    await userEvent.click(menu);
+    await waitFor(() => expect(panel.isConnected).toBe(false));
 
     // The hints are written for 80 columns, so the whole line fits the screen.
     const screenBox = box(canvasElement.querySelector('.app-container'));
@@ -221,7 +214,7 @@ export const LandscapeAndTheKeyboard: Story = {
       story: { inline: false, iframeHeight: 390 },
       description: {
         story:
-          'Held sideways, flat as a desktop, under the tab strip: the tree on the left under the menu’s button, the terminal in the middle at the height that fits its 24 rows and tmux’s line over the keys, the side pane on the right, and the twelve keys in one row along the bottom. The menu’s button puts the app menu in the tree’s place and back. A keyboard coming up leaves the type as it was: the terminal is cut short and scrolled to keep the cursor’s row in view, the keys stay above the keyboard.',
+          'Sideways, the terminal sits between the tree and side pane. Menu in the top right swaps the tree for the menu. When the keyboard opens, the type stays the same and the cursor and keys stay in view.',
       },
     },
   },
@@ -243,7 +236,7 @@ export const LandscapeAndTheKeyboard: Story = {
 
     // The tab strip along the top, the whole width; under it the tree, the
     // terminal and the side pane side by side, the keys along the bottom the
-    // whole width; no bar and no bottom view.
+    // whole width; the left column hosts the menu in this orientation.
     expect(strip.top).toBeCloseTo(screen.top, 0);
     expect(strip.width).toBeCloseTo(screen.width, 0);
     for (const column of [left, pty, right]) expect(column.top).toBeCloseTo(strip.bottom, 0);
@@ -265,8 +258,7 @@ export const LandscapeAndTheKeyboard: Story = {
     // The row and its top hairline are PHONE_LANDSCAPE_KEYS tall.
     expect(keys.height).toBeCloseTo(PHONE_LANDSCAPE_KEYS, 0);
     expect(keyRowGround(canvasElement)).toEqual(terminalGround(canvasElement));
-    expect(canvasElement.querySelector('[data-testid="phone-divider"]')).toBeNull();
-    expect(canvasElement.querySelector('[data-testid="phone-bottom"]')).toBeNull();
+    expect(canvasElement.querySelector('.phone-menu-popover')).toBeNull();
     // The side pane is the desktop's column: no header, the window's background.
     const dock = canvasElement.querySelector('.phone-side-right [data-testid="phone-dock"]');
     expect(dock).not.toBeNull();
@@ -277,11 +269,14 @@ export const LandscapeAndTheKeyboard: Story = {
     expect(line.bottom).toBeGreaterThan(keys.top - 25);
 
     // The menu's button: the app menu in the tree's place, and the tree back.
-    const menuButton = canvasElement.querySelector('.phone-menu-toggle') as HTMLElement;
+    const menuButton = within(canvasElement).getByRole('button', { name: /^Menu$/ });
     expect(box(menuButton).top).toBeLessThan(box(canvasElement.querySelector('.phone-tree')).top);
     await userEvent.click(menuButton);
     await waitFor(() => {
-      expect(canvasElement.querySelector('.phone-side-left .phone-menu')).not.toBeNull();
+      const menu = box(canvasElement.querySelector('.phone-side-left .phone-menu'));
+      expect(menu.height).toBeGreaterThan(0);
+      expect(menu.left).toBeGreaterThanOrEqual(left.left);
+      expect(menu.right).toBeLessThanOrEqual(left.right);
       expect(canvasElement.querySelector('.phone-side-left .phone-tree')).toBeNull();
     });
     await userEvent.click(menuButton);

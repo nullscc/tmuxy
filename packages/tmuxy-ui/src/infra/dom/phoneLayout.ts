@@ -1,8 +1,8 @@
 /**
  * The phone layout: on a narrow window or a coarse pointer the app is the
- * desktop's tab strip, the whole 80 × 25 terminal under it, a key row under
- * that and, under a bar a finger drags, the bottom view (the menu, the tree,
- * the side pane), with no bottom bar of its own. Held sideways (landscape),
+ * desktop's tab strip, the whole 80 × 25 terminal under it and a key row
+ * along the bottom. A popover from the strip draws the menu, tree and dock.
+ * Held sideways (landscape),
  * under the same strip, the terminal takes the middle of the screen at the
  * height that fits its 25 rows over the keys' one row, the tree on its left
  * and the side pane on its right.
@@ -13,8 +13,7 @@
  * keep the terminal's row ratio and the status line and chrome's own size.
  *
  * What a finger does on the terminal is components/terminal/usePaneTouch.ts;
- * the key row, the zoom, the bar and the bottom view are App.tsx and the
- * `phone` state slice (domain/phoneSplit.ts).
+ * the key row, zoom and menu are App.tsx and the `phone` state slice.
  */
 
 import { CHAR_HEIGHT, PHONE_CONTAINER_PADDING } from '../../constants/layout';

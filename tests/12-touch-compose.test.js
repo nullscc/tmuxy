@@ -17,6 +17,7 @@ const {
   drag,
   hold,
   keyRowCentre,
+  openPhoneSheet,
   waitForPhoneGrid,
 } = require('./helpers/phone');
 const {
@@ -26,6 +27,7 @@ const {
   waitForCondition,
 } = require('./helpers');
 const { tmuxExec } = require('./helpers/tmux-socket');
+const { showKeyboard, hideKeyboard } = require('./helpers/keyboard-mock');
 
 describeE2E(
   'Phone width (390px) with a touchscreen: ⌨ held opens the compose sheet',
@@ -34,6 +36,7 @@ describeE2E(
     test('a hold on ⌨ opens the sheet over the screen; two lines written reach the shell as one paste on Send; a drag down by the bar closes it, sends nothing and keeps the draft', async () => {
       await ctx.setupPage();
       await waitForPhoneGrid(ctx.page);
+      await openPhoneSheet(ctx.page);
 
       const boxOf = (selector) =>
         ctx.page.evaluate((sel) => {
@@ -114,12 +117,50 @@ describeE2E(
 
       // 2. Two lines, then Send: the sheet goes and both reach the shell's
       //    line at once. ⏎ on the key row runs them.
+      const input = ctx.page.getByRole('textbox', { name: 'Text to send' });
+      await input.tap();
+      await showKeyboard(ctx.page, 280);
+      let withKeyboard = null;
+      await waitForCondition(
+        ctx.page,
+        async () => {
+          withKeyboard = await ctx.page.evaluate(() => {
+            const box = (selector) =>
+              document.querySelector(selector)?.getBoundingClientRect().toJSON() ?? null;
+            return {
+              viewport: window.visualViewport?.height,
+              sheet: box('.compose-sheet-backdrop'),
+              keyboard: box('[data-testid="mock-keyboard"]'),
+              textarea: box('.compose-sheet-input'),
+              send: box('.compose-sheet-send'),
+            };
+          });
+          const { keyboard, textarea, send } = withKeyboard;
+          return (
+            keyboard &&
+            textarea?.height > 0 &&
+            send?.height > 0 &&
+            textarea.bottom <= keyboard.top + 1 &&
+            send.bottom <= keyboard.top + 1
+          );
+        },
+        10000,
+        () =>
+          `the compose textarea and Send above the soft keyboard (last: ${JSON.stringify(withKeyboard)})`,
+      );
       const marker = `COMPOSE${Date.now().toString(36)}`;
       await typeOnVirtualKeyboard(ctx.page, `echo ${marker}_ONE`);
       await ctx.page.keyboard.press('Enter');
       await typeOnVirtualKeyboard(ctx.page, `echo ${marker}_TWO`);
+      await waitForCondition(
+        ctx.page,
+        async () => (await input.inputValue()) === `echo ${marker}_ONE\necho ${marker}_TWO`,
+        10000,
+        'both typed lines in the compose input',
+      );
       await tapBox(await boxOf('.compose-sheet-send'));
       await closed('Send to close the sheet');
+      await hideKeyboard(ctx.page);
       await waitForTerminalText(ctx.page, `echo ${marker}_TWO`);
       const enter = await keyRowCentre(ctx.page, '⏎');
       await ctx.page.touchscreen.tap(enter.x, enter.y);

@@ -87,7 +87,12 @@ describeE2E(
           };
         });
       const tabCount = () =>
-        ctx.page.evaluate(() => document.querySelectorAll('.phone-tree .sidebar-tree-tab').length);
+        ctx.page.evaluate(
+          () =>
+            [...document.querySelectorAll('.phone-tab-strip .tab-name[data-window-id]')].filter(
+              (tab) => /^@\d+$/.test(tab.dataset.windowId) && tab.getBoundingClientRect().width > 0,
+            ).length,
+        );
 
       // 1. Two lines of history to walk.
       await typeOnVirtualKeyboard(ctx.page, 'echo KEYROW_ONE');

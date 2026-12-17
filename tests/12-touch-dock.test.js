@@ -4,7 +4,7 @@
  * its right column, sized to the view — the pane riding in beside the tree
  * under the finger as a tab slide shows both tabs, and back; a tap on the
  * side pane brings the keyboard up for it, and with the keyboard up the
- * terminal above folds away, the keys staying, and the side pane stays above
+ * controls stay reachable and the side pane stays above
  * the keyboard, what is typed in view; Chromium can read the page's
  * installation metadata. The layout itself is tests/12-touch.test.js,
  * the menu and the tab bar tests/12-touch-menu.test.js.
@@ -20,6 +20,8 @@ const {
   swipeSideways,
   swipeSidewaysPausing,
   boxOf,
+  openPhoneSheet,
+  keyRowCentre,
   waitForPhoneGrid,
   typeOnVirtualKeyboard,
 } = require('./helpers/phone');
@@ -38,6 +40,9 @@ const dockOverKeyboard = async (page, marker) => {
     const dock = document.querySelector('.phone-dock');
     const paneId = dock?.querySelector('.pane-wrapper')?.dataset.paneId ?? null;
     const lines = [...(dock?.querySelectorAll('.terminal-line') ?? [])];
+    const typed = lines.find((l) => l.textContent.trim() === m);
+    const typedBox = box(typed);
+    const textBox = typed?.getBoundingClientRect();
     return {
       dock: box(dock),
       keyboard: box(document.querySelector('[data-testid="mock-keyboard"]')),
@@ -45,7 +50,12 @@ const dockOverKeyboard = async (page, marker) => {
       pty: box(document.querySelector('.phone-pty')),
       keys: box(document.querySelector('.key-row')),
       // The output line, not the command that printed it.
-      typed: box(lines.find((l) => l.textContent.trim() === m)),
+      typed: typedBox,
+      typedHit:
+        !!textBox &&
+        typed.contains(
+          document.elementFromPoint(textBox.left + 12, textBox.top + textBox.height / 2),
+        ),
       cursor: box(dock?.querySelector('.terminal-cursor')),
       paneId,
       lineHeight: dock
@@ -66,6 +76,7 @@ describeE2E(
     test('a sideways swipe slides the tree to the side pane under the finger, sized to the view; a tap on it raises the keyboard and it stays above it; and back', async () => {
       await ctx.setupPage();
       await waitForPhoneGrid(ctx.page);
+      await openPhoneSheet(ctx.page, 'Tree');
 
       // 1. The tree, then the dock: the pinned terminal in the chrome's small
       //    type, its pane sized to the view it is drawn in.
@@ -77,10 +88,12 @@ describeE2E(
       const tree0 = await boxOf(ctx.page, '.phone-tree');
       expectOnScreen(tree0, 'the tree');
       const y = tree0.top + tree0.height / 2;
+      const left = bottom.left + bottom.width * 0.15;
+      const right = bottom.left + bottom.width * 0.85;
       // Half way, finger down: the tree has moved left with it and the side
       // pane is drawn at the tree's right edge, the width of the view, while
       // the tree is still the view in front.
-      await swipeSidewaysPausing(ctx.page, y, 330, 60, async (pulled, step) => {
+      await swipeSidewaysPausing(ctx.page, y, right, left, async (pulled, step) => {
         let tree = null;
         await waitForCondition(
           ctx.page,
@@ -168,25 +181,26 @@ describeE2E(
         'the tap to raise the keyboard',
       );
 
-      // With the keyboard up the terminal above folds away, the keys and the
-      // tab bar staying, and the side pane stays above the keyboard, sized to
+      // With the keyboard up the tab bar and keys stay reachable and the side
+      // pane stays above the keyboard, sized to
       // what is left: what is typed shows there, in view, the cursor under it.
       await showKeyboard(ctx.page, 320);
       await typeOnVirtualKeyboard(ctx.page, 'echo DOCK_$((6*7))_TYPED');
-      await ctx.page.keyboard.press('Enter');
+      const enter = await keyRowCentre(ctx.page, '⏎');
+      await ctx.page.touchscreen.tap(enter.x, enter.y);
       await untilOver(
         (o) =>
-          o.typed !== null &&
+          o.typedHit &&
           o.cursor !== null &&
           o.rows !== null &&
           o.rows * o.lineHeight <= o.dock.height + 1,
         'the typed line in the side pane, sized to its box',
         'DOCK_42_TYPED',
       );
-      expect(over.pty.height).toBe(0);
       expect(over.keys.height).toBeGreaterThan(0);
       expect(over.tabs.height).toBeGreaterThan(0);
-      expect(over.tabs.top).toBeGreaterThanOrEqual(over.keys.bottom);
+      expect(over.tabs.bottom).toBeLessThanOrEqual(over.keys.top);
+      expect(over.keys.bottom).toBeLessThanOrEqual(over.keyboard.top + 1);
       expect(over.dock.height).toBeGreaterThan(over.lineHeight * 5);
       expect(over.dock.bottom).toBeLessThanOrEqual(over.keyboard.top + 1);
       for (const [what, b] of [
@@ -204,7 +218,13 @@ describeE2E(
       await untilOver((o) => !o.inputFocused && o.pty.height > 200, 'the keyboard away');
 
       // Back to the tree, and the terminal holds the keyboard again.
-      await swipeSideways(ctx.page, y, 60, 330);
+      const restoredView = await boxOf(ctx.page, '[data-testid="phone-bottom"]');
+      await swipeSideways(
+        ctx.page,
+        over.dock.top + over.dock.height / 2,
+        restoredView.left + restoredView.width * 0.15,
+        restoredView.left + restoredView.width * 0.85,
+      );
       await waitForCondition(
         ctx.page,
         async () =>

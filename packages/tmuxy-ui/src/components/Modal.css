@@ -56,10 +56,25 @@
   max-height: calc(100% - 2 * var(--spacing-lg));
 }
 
+/* Portaled phone dialogs share the app's visual viewport above the keyboard. */
+html.tmuxy-phone .modal-overlay-centered {
+  inset: var(--app-top, 0px) 0 auto;
+  height: var(--app-height, 100dvh);
+}
+
+html.tmuxy-phone .modal-overlay-centered .modal-container {
+  overflow: auto;
+}
+
 .modal-container button,
 .modal-container input,
 .modal-container textarea {
   font: inherit;
+}
+
+/* Keep iOS from zooming the page when an editable dialog field gets focus. */
+html.tmuxy-phone .modal-overlay-centered .modal-container :is(input, textarea) {
+  font-size: max(16px, 1em);
 }
 
 .modal-header {

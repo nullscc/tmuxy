@@ -135,6 +135,9 @@ export function TerminalPane({ paneId, chrome = 'header', isActive, cellSize }: 
   const phoneLayout = useAppSelector(selectPhoneLayout);
   const phoneZoomed = useAppSelector(selectPhoneZoomed);
   const phoneGestures = phoneLayout && chrome === 'header';
+  const dismissPhoneMenuOnTap = useAppSelector(
+    (ctx) => ctx.phoneMenuOpen && (phoneGestures || (ctx.phoneLandscape && chrome === 'none')),
+  );
   const { handleTouchStart, handleTouchMove, handleTouchEnd, handleTouchCancel } = usePaneTouch({
     paneId,
     charWidth,
@@ -150,6 +153,7 @@ export function TerminalPane({ paneId, chrome = 'header', isActive, cellSize }: 
     copyModeActive: copyState?.mode === 'copy',
     phoneLayout: phoneGestures,
     phoneZoomed: phoneGestures && phoneZoomed,
+    dismissPhoneMenuOnTap,
     holdsKeyboard,
     tapRaisesKeyboard: phoneLayout && chrome === 'none',
     forwardScrollToParent,
@@ -303,6 +307,7 @@ export function TerminalPane({ paneId, chrome = 'header', isActive, cellSize }: 
                     paneId={pane.tmuxId}
                     cursorShape={pane.cursorShape}
                     cursorHidden={pane.cursorHidden}
+                    alternateScreen={pane.alternateOn}
                     selectable={!pane.mouseAnyFlag}
                   />
                 </div>

@@ -148,11 +148,15 @@ async function keyRowCentre(page, label) {
  */
 async function doubleTapTerminal(page) {
   const at = await page.evaluate(() => {
-    const r = document.querySelector('.phone-pty').getBoundingClientRect();
-    const top = Math.max(r.top, 0);
-    const bottom = Math.min(r.bottom, window.innerHeight);
-    const left = Math.max(r.left, 0);
-    const right = Math.min(r.right, window.innerWidth);
+    const frame = document.querySelector('.phone-pty');
+    const clip = frame.getBoundingClientRect();
+    // The frame can fill the screen while the overview grid is shorter.
+    // Tap the pane itself, inside the frame's visible clip when zoomed.
+    const r = frame.querySelector('.pane-active [role="log"]').getBoundingClientRect();
+    const top = Math.max(r.top, clip.top, 0);
+    const bottom = Math.min(r.bottom, clip.bottom, window.innerHeight);
+    const left = Math.max(r.left, clip.left, 0);
+    const right = Math.min(r.right, clip.right, window.innerWidth);
     return { x: (left + right) / 2, y: (top + bottom) / 2 };
   });
   await page.touchscreen.tap(at.x, at.y);
@@ -174,6 +178,13 @@ const boxOf = (page, selector) =>
       height: r.height,
     };
   }, selector);
+
+/** Open the phone sheet from its top-right launcher, then optionally choose another view. */
+async function openPhoneSheet(page, view) {
+  await page.getByTestId('phone-menu-toggle').tap();
+  await page.getByTestId('phone-bottom').waitFor({ state: 'visible' });
+  if (view) await page.getByRole('tab', { name: view, exact: true }).tap();
+}
 
 /**
  * Wait for the phone layout's 80-column grid to be the one on screen, with
@@ -219,5 +230,6 @@ module.exports = {
   keyRowCentre,
   doubleTapTerminal,
   boxOf,
+  openPhoneSheet,
   waitForPhoneGrid,
 };

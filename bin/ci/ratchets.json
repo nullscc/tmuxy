@@ -6,7 +6,7 @@
     "shell": 0
   },
   "complexity": {
-    "typescriptBranchy": 56,
+    "typescriptBranchy": 55,
     "typescriptLong": 59,
     "rustLong": 34
   },
@@ -27,7 +27,7 @@
     "tests/12-touch-keys-focus.test.js": 3,
     "tests/12-touch-keys.test.js": 5,
     "tests/12-touch-scroll.test.js": 1,
-    "tests/12-touch-zoom.test.js": 7,
+    "tests/12-touch-zoom.test.js": 6,
     "tests/12-touch.test.js": 3,
     "tests/13-send-permission.test.js": 17,
     "tests/14-widget-authorisation.test.js": 1,
@@ -80,7 +80,7 @@
   "enforcers": {
     "invariantsUncovered": 18,
     "featuresUncovered": 5,
-    "featuresFileOnly": 97
+    "featuresFileOnly": 96
   },
   "mcpUndecided": 41
 }

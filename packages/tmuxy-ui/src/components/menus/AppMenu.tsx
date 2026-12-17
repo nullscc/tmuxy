@@ -12,7 +12,7 @@ import { useMenuEnv } from './menuEnv';
 import { useAppMenuSurface } from './useAppMenuSurface';
 import './AppMenu.css';
 
-/** The hamburger's three bars: also the phone's menu button, held sideways (PhoneLeftSide). */
+/** The hamburger's three bars, shared with the phone's top strip. */
 export function MenuGlyph() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">

@@ -2,8 +2,8 @@
  * A phone held sideways, finger only
  *
  * The landscape half of the phone layout (infra/dom/phoneLayout.ts), flat as
- * a desktop: the tab strip along the top, and under it the tree on the left
- * under the menu's button, the terminal in the middle at the height its 25
+ * a desktop: the tab strip along the top with the menu's button at its
+ * right end, then the tree on the left, the terminal in the middle at the height its 25
  * rows fit over the keys, the side pane on the right with no header, and the
  * twelve keys in one row along the bottom. The menu's button puts the app
  * menu in the tree's place; + on the strip makes a tab and a tap on the
@@ -51,7 +51,10 @@ describeE2E(
             rowHeight: row ? row.getBoundingClientRect().height : null,
             left: box(document.querySelector('.phone-side-left')),
             tree: box(document.querySelector('.phone-side-left .phone-tree')),
-            menuButton: box(document.querySelector('.phone-menu-toggle')),
+            menuButton: box(document.querySelector('[data-testid="phone-menu-toggle"]')),
+            menuButtonInLeftColumn: !!document.querySelector(
+              '.phone-side-left [aria-label="Menu"]',
+            ),
             menu: box(document.querySelector('.phone-side-left .phone-menu')),
             right: box(document.querySelector('.phone-side-right')),
             dockPane: box(document.querySelector('.phone-side-right .pane-wrapper')),
@@ -122,13 +125,13 @@ describeE2E(
       expect(Math.max(...layout.keyHeights)).toBeLessThanOrEqual(27);
       const rowHeight = layout.rowHeight;
 
-      // The menu's button, over the tree: the app menu in its place, and back.
-      expect(layout.menuButton.bottom).toBeLessThanOrEqual(layout.tree.top + 1);
-      const tapMenuButton = () =>
-        ctx.page.touchscreen.tap(
-          layout.menuButton.left + layout.menuButton.width / 2,
-          layout.menuButton.top + layout.menuButton.height / 2,
-        );
+      // The menu's button, at the strip's right end: the app menu in the
+      // tree's place, and back, without losing the side terminal.
+      expectOnScreen(layout.menuButton, 'the top-right menu button', SIDEWAYS.width);
+      expect(layout.menuButton.bottom).toBeLessThanOrEqual(layout.strip.bottom + 1);
+      expect(layout.menuButton.right).toBeGreaterThan(layout.strip.right - 20);
+      expect(layout.menuButtonInLeftColumn).toBe(false);
+      const tapMenuButton = () => ctx.page.getByRole('button', { name: 'Menu', exact: true }).tap();
       await tapMenuButton();
       await waitForCondition(
         ctx.page,
@@ -140,6 +143,7 @@ describeE2E(
         () => `the menu in the tree's place (last: ${JSON.stringify(layout)})`,
       );
       expectOnScreen(layout.menu, 'the menu', SIDEWAYS.width);
+      expectOnScreen(layout.dockPane, 'the side pane with the menu open', SIDEWAYS.width);
       await tapMenuButton();
       await waitForCondition(
         ctx.page,

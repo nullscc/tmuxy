@@ -17,6 +17,7 @@
 
 import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
 import { dot, TERMINAL_CURSOR } from '../../infra/dom/terminalDom';
+import { isMobileKeyboardOpen } from '../../infra/dom/mobileKeyboard';
 
 const PHONE_CLASS = 'tmuxy-phone';
 /** On the root while a keyboard covers the page's bottom (the styles make way). */
@@ -162,6 +163,21 @@ export function useVisualViewport(enabled: boolean): void {
   }, [enabled]);
 }
 
+/** A fullscreen terminal app can hide the cursor but still edit on its row. */
+function liveCursorRow(box: HTMLElement): Element | null {
+  if (!isMobileKeyboardOpen()) return null;
+  const content = box.querySelector<HTMLElement>(
+    '.pane-active .pane-live-screen:not([hidden]) [data-terminal-cursor-row]',
+  );
+  if (!content) return null;
+  // Some full-screen TUIs park the hidden cursor at the origin after painting
+  // an editor at the bottom. On a narrow grid show that bottom area for input.
+  if (box.classList.contains('is-readable') && content.dataset.terminalCursorParked === 'true') {
+    return content.lastElementChild;
+  }
+  return content.children.item(Number(content.dataset.terminalCursorRow));
+}
+
 /**
  * Scroll `ref` — a terminal cut short by the space it has (a keyboard up) — so
  * the cursor's row is in view a row above the bottom edge, with as much as
@@ -187,17 +203,17 @@ export function useCursorInView(
     const follow = () => {
       const shorter = box.clientHeight < lastHeight.current - 1;
       lastHeight.current = box.clientHeight;
-      const cursor =
-        box.querySelector(`.pane-active ${dot(TERMINAL_CURSOR)}`) ??
-        box.querySelector(dot(TERMINAL_CURSOR));
-      if (!cursor) return;
+      const cursor = box.querySelector(`.pane-active ${dot(TERMINAL_CURSOR)}`);
+      const target = cursor ?? liveCursorRow(box) ?? box.querySelector(dot(TERMINAL_CURSOR));
+      if (!target) return;
       const frame = box.getBoundingClientRect();
-      const at = cursor.getBoundingClientRect();
+      const at = target.getBoundingClientRect();
+      if (at.height <= 0) return;
       const bottom = at.bottom - frame.top + box.scrollTop;
       // The browser clamps it to what there is to scroll.
       box.scrollTop = Math.max(0, bottom + at.height - box.clientHeight);
       const sideways = xRef?.current;
-      if (!sideways || !(moved || shorter)) return;
+      if (!sideways || !target.classList.contains(TERMINAL_CURSOR) || !(moved || shorter)) return;
       const view = sideways.getBoundingClientRect();
       if (at.left < view.left) sideways.scrollLeft -= view.left - at.left + at.width * 4;
       else if (at.right > view.right) sideways.scrollLeft += at.right - view.right + at.width * 4;
@@ -219,8 +235,7 @@ export function useCursorInView(
  * sideways in, `yRef` the terminal box that scrolls up and down when the
  * picture is taller than it. A double tap zooms in around `at` (client px, or
  * the middle when none), both scrolled so that point sits in the middle of
- * the view; the bar's zoom has no point and grows the picture from its
- * top-left corner, where the scroll already is. Back at its own size, both go
+ * the view. A saved zoom has no point to follow. Back at its own size, both go
  * back to the corner. The scaling itself is the stylesheet's
  * (`.phone-pty.is-zoomed`).
  */

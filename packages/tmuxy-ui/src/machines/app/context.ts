@@ -2,7 +2,7 @@ import { PHONE_TREE_VIEW } from '../../domain/ui/phoneAreas';
 import { pushSupported } from '../../infra/pushNotifications';
 import type { AppMachineContext } from '../types/context';
 import { DEFAULT_COLS, DEFAULT_ROWS, DEFAULT_CHAR_WIDTH, DEFAULT_CHAR_HEIGHT } from '../constants';
-import { loadFontSizePref, loadPhoneSplitPref, loadThemePref } from '../../infra/prefs';
+import { loadFontSizePref, loadPhoneZoomPref, loadThemePref } from '../../infra/prefs';
 import { getSessionFromUrl } from '../../infra/transport/endpoint';
 import { DEFAULT_SIZE_POLICY } from '../../domain/gridFit';
 import { appearancePrefs } from './appearance';
@@ -117,7 +117,7 @@ export const FIELD_OWNERS = {
   phoneZoomAt: 'phone',
   phoneViewport: 'phone',
   phoneViewportPending: 'phone',
-  phoneCollapsed: 'phone',
+  phoneMenuOpen: 'phone',
   phoneBottomView: 'phone',
   phoneDockView: 'phone',
 
@@ -173,7 +173,6 @@ export const FIELD_OWNERS = {
  * localStorage in between.
  */
 export function createInitialContext(): AppMachineContext {
-  const split = loadPhoneSplitPref();
   return {
     connected: false,
     error: null,
@@ -235,11 +234,11 @@ export function createInitialContext(): AppMachineContext {
     tabOverviewOpen: false,
     tabOverviewSelected: 0,
     renamingTab: null,
-    phoneZoom: split.zoom,
+    phoneZoom: loadPhoneZoomPref(),
     phoneZoomAt: null,
     phoneViewport: null,
     phoneViewportPending: null,
-    phoneCollapsed: split.collapsed,
+    phoneMenuOpen: false,
     phoneBottomView: PHONE_TREE_VIEW,
     phoneDockView: null,
     enableAnimations: false,

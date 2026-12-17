@@ -1,6 +1,6 @@
 /**
  * What this client remembers between visits, in localStorage: the theme and
- * mode picked from the menu, the font size, the phone's split and what the
+ * mode picked from the menu, the font size, the phone's zoom and what the
  * command palette ran last — every key, its default, and the one guarded
  * read and write.
  */
@@ -8,14 +8,13 @@
 import { parseThemeMode, type ThemeInfo, type ThemeMode } from '../domain/wireSettings';
 import type { BackendCall } from '../domain/backendCalls';
 import { BUNDLED_THEMES } from '../domain/tmuxyConstants.gen';
-import { parsePhoneSplit, type PhoneSplit } from '../domain/phoneSplit';
 import { DEFAULT_FONT_SIZE, isFontSize } from './fontSizeManager';
 
 const KEYS = {
   themeName: 'tmuxy-theme-name',
   themeMode: 'tmuxy-theme-mode',
   fontSize: 'tmuxy-font-size',
-  phoneSplit: 'tmuxy-phone-split',
+  phoneZoom: 'tmuxy-phone-split',
   paletteRecent: 'tmuxy-palette-recent',
 } as const;
 
@@ -35,14 +34,6 @@ function read(key: PrefKey): string | null {
 function write(key: PrefKey, value: string): void {
   try {
     localStorage.setItem(key, value);
-  } catch {
-    return;
-  }
-}
-
-function forget(key: PrefKey): void {
-  try {
-    localStorage.removeItem(key);
   } catch {
     return;
   }
@@ -112,17 +103,18 @@ export function saveFontSizePref(size: number): void {
   write(KEYS.fontSize, String(size));
 }
 
-export function loadPhoneSplitPref(): PhoneSplit {
-  return parsePhoneSplit(read(KEYS.phoneSplit));
+export function loadPhoneZoomPref(): number {
+  try {
+    const value = JSON.parse(read(KEYS.phoneZoom) ?? 'null') as { zoom?: unknown } | null;
+    const zoom = value?.zoom;
+    return typeof zoom === 'number' && Number.isFinite(zoom) && zoom >= 1 ? zoom : 1;
+  } catch {
+    return 1;
+  }
 }
 
-export function savePhoneSplitPref(split: PhoneSplit): void {
-  write(KEYS.phoneSplit, JSON.stringify(split));
-}
-
-/** The next load starts from the default split (a story's clean slate). */
-export function forgetPhoneSplitPref(): void {
-  forget(KEYS.phoneSplit);
+export function savePhoneZoomPref(zoom: number): void {
+  write(KEYS.phoneZoom, JSON.stringify({ zoom }));
 }
 
 /** The ids of the palette entries chosen last, most recent first. */

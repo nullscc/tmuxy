@@ -143,9 +143,8 @@ export interface AppMachineContext {
   dockSizeSent: { windowId: WindowId; cols: number | null; rows: number } | null;
 
   /**
-   * The phone's browser-side zoom (the `phone` slice, domain/phoneSplit.ts):
-   * the terminal's scale, 1 at its own size. Set by the bar between the
-   * terminal and the bottom view, or a double tap; panned with a
+   * The phone's browser-side zoom (the `phone` slice): the terminal's scale,
+   * 1 at its own size. Set by a double tap; panned with a
    * finger when it is past 1. Kept per device.
    */
   phoneZoom: number;
@@ -155,9 +154,9 @@ export interface AppMachineContext {
   phoneViewport: { windowId: WindowId; cols: number; resetZoomOnReadable: boolean } | null;
   /** Correlates an explicit size request with its answer, even across stream changes. */
   phoneViewportPending: symbol | null;
-  /** Upright, the terminal and the keys folded away under a dragged-up bar. Kept per device. */
-  phoneCollapsed: boolean;
-  /** What the phone shows under the keys: the menu, the tree, or the pinned terminal (the dock). */
+  /** The phone's menu panel is open. Its visibility resets on a reload. */
+  phoneMenuOpen: boolean;
+  /** What the phone menu shows: the app menu, the tree, or the pinned terminal (the dock). */
   phoneBottomView: BottomView;
   /**
    * The phone's bottom view, measured in the dock's cells: the size the dock's

@@ -1,5 +1,5 @@
 /**
- * The phone's key row, the tab bar along the top of its bottom view and the
+ * The phone's key row, the tab bar along the top of its menu panel and the
  * app menu, at a 390 × 844 phone's width.
  */
 
@@ -9,7 +9,8 @@ import { TmuxyApp } from '../lib';
 import { FixtureApp, FixtureProvider } from './FixtureHarness';
 import { asFixture } from './fixtures/FixtureAdapter';
 import phoneTwoTabs from './fixtures/gen/phone-two-tabs.json';
-import { box, ctx } from './phoneStoryHelpers';
+import { box, ctx, openPhonePanel } from './phoneStoryHelpers';
+import { mockKeyboard } from './keyboardMock';
 
 const meta: Meta<typeof FixtureApp> = {
   title: 'Mocked App/Phone Menu',
@@ -35,7 +36,7 @@ export const AppMenuFromTheMenuTab: Story = {
       story: { inline: false, iframeHeight: 844 },
       description: {
         story:
-          'The key row is six by two, edge to edge with no gap between the keys, and holds no menu: the app menu is the first of the three tabs along the top of the bottom view — Menu, Tree, Side pane, an icon beside each name — the tree in front to begin with and underlined. The Menu tab lists the menu as a phone app does; a submenu is a page of its own, with the way back at the top.',
+          'The key row is six by two, edge to edge with no gap between the keys. The top-right Menu button reveals a panel with Menu selected, next to Tree and Side pane. The panel remains above the key row when the keyboard opens.',
       },
     },
   },
@@ -43,7 +44,7 @@ export const AppMenuFromTheMenuTab: Story = {
     await waitFor(
       () => {
         expect(ctx().phoneLayout).toBe(true);
-        expect(canvasElement.querySelector('.phone-tabs')).not.toBeNull();
+        expect(box(canvasElement.querySelector('.key-row')).height).toBeGreaterThan(0);
       },
       { timeout: 8000 },
     );
@@ -67,13 +68,12 @@ export const AppMenuFromTheMenuTab: Story = {
       expect(r === 0 ? line[0].bottom : line[0].top).toBeCloseTo(boxes[6].top, 0);
     }
 
+    const panel = await openPhonePanel(canvasElement);
     const tabs = [...canvasElement.querySelectorAll<HTMLElement>('.phone-tabs [role="tab"]')];
     expect(tabs.map((t) => t.textContent)).toEqual(['Menu', 'Tree', 'Side pane']);
-    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false']);
-    expect(box(tabs[0]).top).toBeCloseTo(
-      box(canvasElement.querySelector('[data-testid="phone-divider"]')).bottom,
-      0,
-    );
+    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false']);
+    expect(box(tabs[0]).top).toBeGreaterThanOrEqual(box(panel).top);
+    expect(box(tabs[0]).bottom).toBeLessThan(box(panel).bottom);
     for (const t of tabs) {
       const icon = box(t.querySelector('svg'));
       const name = box(t.querySelector('.phone-tab-label'));
@@ -83,10 +83,9 @@ export const AppMenuFromTheMenuTab: Story = {
     }
     expect(box(tabs[0]).right).toBeLessThanOrEqual(box(tabs[1]).left + 1);
     const underline = (t: HTMLElement) => getComputedStyle(t, '::after').content;
-    expect(underline(tabs[1])).not.toBe('none');
-    expect(underline(tabs[0])).toBe('none');
+    expect(underline(tabs[0])).not.toBe('none');
+    expect(underline(tabs[1])).toBe('none');
 
-    await userEvent.click(tabs[0]);
     const pageRows = () => [
       ...canvasElement.querySelectorAll<HTMLElement>('.phone-menu-page .phone-menu-row'),
     ];
@@ -107,7 +106,27 @@ export const AppMenuFromTheMenuTab: Story = {
     expect(first.height).toBeGreaterThanOrEqual(44);
     expect(first.width).toBeCloseTo(box(canvasElement.querySelector('.phone-menu')).width, 0);
 
-    await userEvent.click(pageRows().find((r) => r.textContent === 'View')!);
+    // A tall software keyboard gives the panel less room, but visible menu rows
+    // still receive taps instead of the terminal behind them.
+    const fullHeight = box(panel).height;
+    const closeKeyboard = mockKeyboard(canvasElement.querySelector('.app-container')!, 380);
+    const viewRow = pageRows().find((r) => r.textContent === 'View')!;
+    await waitFor(() => {
+      const bounds = box(panel);
+      const view = box(viewRow);
+      expect(bounds.height).toBeLessThan(fullHeight);
+      expect(bounds.bottom).toBeLessThanOrEqual(box(canvasElement.querySelector('.key-row')).top);
+      expect(bounds.bottom).toBeLessThan(
+        box(canvasElement.querySelector('[data-testid="mock-keyboard"]')).top,
+      );
+      expect(view.bottom).toBeLessThan(bounds.bottom);
+      expect(
+        viewRow.contains(
+          document.elementFromPoint(view.x + view.width / 2, view.y + view.height / 2),
+        ),
+      ).toBe(true);
+    });
+    await userEvent.click(viewRow);
     await waitFor(
       () => {
         expect(canvasElement.querySelector('.phone-menu-title')!.textContent).toBe('View');
@@ -124,5 +143,6 @@ export const AppMenuFromTheMenuTab: Story = {
       },
       { timeout: 4000 },
     );
+    closeKeyboard();
   },
 };

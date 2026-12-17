@@ -147,7 +147,7 @@ an object whose key it does not know.
 A `[[themes]]` file may rely on the custom properties below, the root's
 mode classes, and the attributes tmuxy sets on every item it draws in a bar
 (the status line, the top bar, a tab, a pane header, an overview card, the
-phone's key row and its sheet's view tabs).
+phone's key row and its menu panel tabs).
 Class names, element names and the DOM are not API: `tmuxy plugin check`
 warns (and passes) when a theme's selector names anything else
 (`tmuxy_core::plugins::theme_contract`).

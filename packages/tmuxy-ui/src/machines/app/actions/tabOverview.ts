@@ -31,6 +31,7 @@ export const tabOverviewActions = {
     if (context.tabOverviewOpen) {
       enqueue(assign(closed));
     } else {
+      if (context.phoneMenuOpen) enqueue.raise({ type: 'SET_PHONE_MENU_OPEN', open: false });
       enqueue(
         assign({
           tabOverviewOpen: true,

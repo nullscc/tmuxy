@@ -1,16 +1,16 @@
 /**
- * The phone's bottom view: a sideways swipe slides between the menu, the tree
+ * The phone menu panel: a sideways swipe slides between the menu, the tree
  * and the side pane (components/phone/bottomSlide.ts); past an end it gives a
  * little and goes back.
  */
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, waitFor } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { TmuxyApp } from '../lib';
 import { FixtureApp, FixtureProvider } from './FixtureHarness';
 import { asFixture } from './fixtures/FixtureAdapter';
 import phoneTwoTabs from './fixtures/gen/phone-two-tabs.json';
-import { box, ctx, swipeTimed, touch } from './phoneStoryHelpers';
+import { box, ctx, openPhonePanel, swipeTimed, touch } from './phoneStoryHelpers';
 import { SWIPE_SETTLE_MAX_MS } from '../machines/gestures/gestures';
 
 const meta: Meta<typeof FixtureApp> = {
@@ -40,7 +40,7 @@ export const BottomViewSlidesToTheSidePane: Story = {
       story: { inline: false, iframeHeight: 844 },
       description: {
         story:
-          'Under the keys, the tree; a sideways swipe on it slides the view to the side pane — the pinned terminal the desktop keeps in its right column, asked of tmux the same way on first use (here the recording answers nothing, so it waits on “starting…”). The view follows the finger with the side pane riding in from the right, as a tab slide shows both tabs; the release settles it in front. A swipe back slides the tree in from the left, and one more the menu; past the menu, the left end, the view gives a little and settles back.',
+          'Open the panel from the top-right Menu and select Tree. A sideways swipe slides the view to the side pane — the pinned terminal the desktop keeps in its right column, asked of tmux the same way on first use (here the recording answers nothing, so it waits on “starting…”). The view follows the finger with the side pane riding in from the right, as a tab slide shows both tabs; the release settles it in front. A swipe back slides the tree in from the left, and one more the menu; past the menu, the left end, the view gives a little and settles back.',
       },
     },
   },
@@ -48,11 +48,20 @@ export const BottomViewSlidesToTheSidePane: Story = {
     await waitFor(
       () => {
         expect(ctx().phoneLayout).toBe(true);
-        expect(canvasElement.querySelector('.phone-tree [role="treeitem"]')).not.toBeNull();
+        expect(
+          box(canvasElement.querySelector('.phone-pty .pane-layout-item')).height,
+        ).toBeGreaterThan(0);
       },
       { timeout: 8000 },
     );
+    await openPhonePanel(canvasElement);
+    await userEvent.click(within(canvasElement).getByRole('tab', { name: 'Tree' }));
     const bottom = canvasElement.querySelector('[data-testid="phone-bottom"]')!;
+    await waitFor(() => {
+      const tree = box(canvasElement.querySelector('.phone-tree [role="treeitem"]'));
+      expect(tree.height).toBeGreaterThan(0);
+      expect(tree.top).toBeGreaterThanOrEqual(box(bottom).top);
+    }, SETTLE);
     const frame = box(bottom);
     expect(bottom.getAttribute('data-view')).toBe('tree');
     expect(canvasElement.querySelector('.phone-dock')).toBeNull();
@@ -84,8 +93,10 @@ export const BottomViewSlidesToTheSidePane: Story = {
       expect(dock.height).toBeGreaterThan(100);
       expect(canvasElement.querySelector('.phone-dock')!.textContent).toContain('starting');
     }, SETTLE);
-    // On the bottom view's grey, as the tree is, not the black gutter's.
-    const ground = getComputedStyle(canvasElement.querySelector('.phone-lower')!).backgroundColor;
+    // On the menu panel's grey, as the tree is, not the black gutter's.
+    const ground = getComputedStyle(
+      canvasElement.querySelector('.phone-menu-popover')!,
+    ).backgroundColor;
     expect(getComputedStyle(canvasElement.querySelector('.phone-dock')!).backgroundColor).toBe(
       'rgba(0, 0, 0, 0)',
     );

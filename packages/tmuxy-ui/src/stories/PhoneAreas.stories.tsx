@@ -1,6 +1,6 @@
 /**
  * The phone's two areas from the layout (docs/CUSTOMIZATION.md): the bottom
- * sheet's views are `phone.bottom`, the key row is `phone.keys`. Here the
+ * menu panel's views are `phone.bottom`, the key row is `phone.keys`. Here the
  * layout hides the menu, puts the side pane first and adds a `list` panel,
  * and the key row is enter, esc and a key of the user's own that splits the
  * pane. The round trip through a real host and `ui.toml` is
@@ -13,7 +13,7 @@ import { TmuxyApp } from '../lib';
 import { FixtureProvider } from './FixtureHarness';
 import { asFixture, adapterHolder } from './fixtures/FixtureAdapter';
 import phoneTwoTabs from './fixtures/gen/phone-two-tabs.json';
-import { box, ctx } from './phoneStoryHelpers';
+import { box, ctx, openPhonePanel } from './phoneStoryHelpers';
 import { storyApp } from './storyApp';
 import { DEFAULT_UI_LAYOUT } from '../domain/ui/defaultLayout';
 import type { UiLayout } from '../domain/ui/layout';
@@ -75,6 +75,7 @@ export const CustomizedSheetAndKeys: Story = {
       type: 'UI_VALUES_RECEIVED',
       values: { 'user.todo': { text: '', rows: [{ label: 'ship it' }, { label: 'test it' }] } },
     });
+    await openPhonePanel(canvasElement);
 
     await waitFor(() =>
       expect(labels(canvasElement, '.phone-tab', 'data-item')).toEqual([
@@ -88,9 +89,7 @@ export const CustomizedSheetAndKeys: Story = {
       expect(box(tab).width).toBeGreaterThan(0);
     }
     expect(canvasElement.querySelector('.phone-tab[data-view="menu"]')).toBeNull();
-    // The view picked before (the tree) is still in front.
     const bottom = canvasElement.querySelector('[data-testid="phone-bottom"]')!;
-    expect(bottom.getAttribute('data-item')).toBe('core.phone.tree');
 
     const keys = [...canvasElement.querySelectorAll<HTMLElement>('.key-row-key')];
     expect(keys.map((k) => k.getAttribute('data-key-row'))).toEqual(['⏎', 'esc', 'split']);
@@ -119,7 +118,7 @@ export const CustomizedSheetAndKeys: Story = {
   },
 };
 
-/** An empty `phone.keys` draws no row: the terminal and the sheet close up. */
+/** An empty `phone.keys` draws no row: the terminal gets the space. */
 export const NoKeyRow: Story = {
   render: () => (
     <FixtureProvider
@@ -141,6 +140,7 @@ export const NoKeyRow: Story = {
       layout: { ...DEFAULT_UI_LAYOUT, areas: { ...DEFAULT_UI_LAYOUT.areas, 'phone.keys': [] } },
     });
     await waitFor(() => expect(canvasElement.querySelector('.key-row')).toBeNull());
+    await openPhonePanel(canvasElement);
     expect(box(canvasElement.querySelector('[data-testid="phone-bottom"]')).height).toBeGreaterThan(
       0,
     );

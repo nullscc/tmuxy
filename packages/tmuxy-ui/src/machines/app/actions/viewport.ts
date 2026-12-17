@@ -1,7 +1,8 @@
 import { assign, raise, sendTo } from 'xstate';
 import { act, assignCtx, type Ctx, type EnqueueAction } from '../actionTypes';
 import { PHONE_COLS, PHONE_ROWS } from '../../../infra/dom/phoneLayout';
-import { fittedGridCell } from '../helpers';
+import { fittedGridCell, releaseKeyboard } from '../helpers';
+import { selectPhoneDockVisible } from '../../selectors/layout';
 import { gridExtent } from '../../../domain/paneGeometry';
 import { fixedGridSize } from '../../../domain/gridFit';
 import { cellSizeClaim, formatCellPx } from '../../../domain/cellSize';
@@ -106,11 +107,14 @@ export const viewportActions = {
   /** The grid's cell, fitted again: the size policy or the window's size changed. */
   viewport_refitGrid: assignCtx(({ context }) => fittedGridCell(context)),
 
-  viewport_setPhoneLayout: assignCtx(({ event }) =>
-    event.type === 'SET_PHONE_LAYOUT'
-      ? { phoneLayout: event.phone, phoneLandscape: event.phone && event.landscape }
-      : {},
-  ),
+  viewport_setPhoneLayout: act(({ event, context, enqueue }) => {
+    if (event.type !== 'SET_PHONE_LAYOUT') return;
+    const layout = { phoneLayout: event.phone, phoneLandscape: event.phone && event.landscape };
+    enqueue(assign(layout));
+    if (selectPhoneDockVisible(context) && !selectPhoneDockVisible({ ...context, ...layout })) {
+      releaseKeyboard(enqueue, 'right');
+    }
+  }),
 
   viewport_setTargetSize: act(({ event, context, enqueue }) => {
     if (event.type !== 'SET_TARGET_SIZE') return;

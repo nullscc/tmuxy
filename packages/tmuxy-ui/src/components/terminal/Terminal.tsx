@@ -34,6 +34,7 @@ interface TerminalProps {
   cursorShape?: number;
   /** DECTCEM (mode 25) off. */
   cursorHidden?: boolean;
+  alternateScreen?: boolean;
   /**
    * Let the browser select this pane's text. False for a pane whose
    * application tracks the mouse: the drag is the application's, forwarded as SGR.
@@ -63,6 +64,7 @@ export const Terminal: React.FC<TerminalProps> = ({
   paneId,
   cursorShape = 0,
   cursorHidden = false,
+  alternateScreen = false,
   selectable = false,
   links = true,
 }) => {
@@ -128,7 +130,8 @@ export const Terminal: React.FC<TerminalProps> = ({
   const rowUrls = useMemo(() => detectUrlsAcrossRows(lines, width), [lines, width]);
 
   const cursorRow = effectiveCursorY - staleClipOffset;
-  const cursorVisible = showCursor && cursorRow >= 0 && cursorRow < lines.length;
+  const cursorInGrid = cursorRow >= 0 && cursorRow < lines.length;
+  const cursorVisible = showCursor && cursorInGrid;
 
   // Indexed by cell, never by the joined text: UTF-16 offsets diverge from
   // cells on any cell holding several code units (variation selectors,
@@ -148,6 +151,12 @@ export const Terminal: React.FC<TerminalProps> = ({
       <pre
         className={`${TERMINAL_CONTENT} ${selectable ? TERMINAL_SELECTABLE : ''}`}
         aria-hidden="true"
+        data-terminal-cursor-row={isActive && cursorInGrid ? cursorRow : undefined}
+        data-terminal-cursor-parked={
+          isActive && alternateScreen && !inMode && cursorHidden && cursorX === 0 && cursorY === 0
+            ? true
+            : undefined
+        }
         onMouseOver={(e) => setLinkHot(e.target, true)}
         onMouseOut={(e) => setLinkHot(e.target, false)}
       >

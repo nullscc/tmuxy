@@ -1,5 +1,3 @@
-import { PHONE_MENU_VIEW } from '../../domain/ui/phoneAreas';
-import { selectPhoneBottomView } from './layout';
 import { paneJumpOrder } from '../../domain/jumpHints';
 import { CONTAINER_PADDING_X } from '../../constants/layout';
 import type { AppMachineContext } from '../types/context';
@@ -15,7 +13,12 @@ import { DEFAULT_CHAR_WIDTH, LEFT_SIDEBAR_COLS, RIGHT_SIDEBAR_COLS } from '../co
 import type { PaneId, WindowId } from '../../domain/ids';
 import type { PaneTree } from '../../domain/wire';
 import { sidebarWindow, stripTabs } from '../../domain/windows';
-import { previewInputs, selectPreviewPanes, selectSidebarCellMetrics } from './layout';
+import {
+  previewInputs,
+  selectPhoneBottomView,
+  selectPreviewPanes,
+  selectSidebarCellMetrics,
+} from './layout';
 import { selectShownPanel } from './sidebarPanels';
 import { TREE_PANEL } from '../../domain/ui/panels';
 
@@ -116,8 +119,8 @@ export function selectSidebarHidden(context: AppMachineContext, side: SidebarSid
 export function selectTreeVisible(context: AppMachineContext): boolean {
   if (context.phoneLayout) {
     return context.phoneLandscape
-      ? context.phoneBottomView !== PHONE_MENU_VIEW
-      : selectPhoneBottomView(context)?.kind === 'tree';
+      ? !context.phoneMenuOpen
+      : context.phoneMenuOpen && selectPhoneBottomView(context)?.kind === 'tree';
   }
   return (['left', 'right'] as const).some(
     (side) =>

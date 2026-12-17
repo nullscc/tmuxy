@@ -60,9 +60,12 @@ describe('the phone’s dock rows', () => {
 });
 
 describe('the bottom view', () => {
-  it('gives the dock the keyboard in front and takes it back for the menu and the tree', () => {
+  it('gives the dock the keyboard only in front and takes it back for the menu, tree or dismissal', () => {
     const { actor } = mount({ ...withDock, phoneLayout: true });
     const ctx = () => actor.getSnapshot().context;
+    actor.send({ type: 'FOCUS_SIDEBAR', side: 'right' });
+    expect(ctx().keyboardOwner.kind).toBe('panes');
+    actor.send({ type: 'SET_PHONE_MENU_OPEN', open: true });
     actor.send({ type: 'SET_PHONE_BOTTOM_VIEW', view: PHONE_DOCK_VIEW });
     expect(ctx().phoneBottomView).toBe(PHONE_DOCK_VIEW);
     expect(ctx().keyboardOwner).toMatchObject({ kind: 'right', paneId: pid('%9') });
@@ -72,5 +75,16 @@ describe('the bottom view', () => {
     actor.send({ type: 'SET_PHONE_BOTTOM_VIEW', view: PHONE_DOCK_VIEW });
     actor.send({ type: 'SET_PHONE_BOTTOM_VIEW', view: PHONE_TREE_VIEW });
     expect(ctx().keyboardOwner.kind).toBe('panes');
+    actor.send({ type: 'SET_PHONE_BOTTOM_VIEW', view: PHONE_DOCK_VIEW });
+    actor.send({ type: 'SET_PHONE_MENU_OPEN', open: false });
+    expect(ctx().keyboardOwner.kind).toBe('panes');
+  });
+
+  it('hands the keyboard back from the landscape dock when it becomes hidden in portrait', () => {
+    const { actor } = mount({ ...withDock, phoneLayout: true, phoneLandscape: true });
+    actor.send({ type: 'FOCUS_SIDEBAR', side: 'right' });
+    expect(actor.getSnapshot().context.keyboardOwner.kind).toBe('right');
+    actor.send({ type: 'SET_PHONE_LAYOUT', phone: true, landscape: false });
+    expect(actor.getSnapshot().context.keyboardOwner.kind).toBe('panes');
   });
 });

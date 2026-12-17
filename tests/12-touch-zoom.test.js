@@ -2,9 +2,8 @@
  * The phone's zoom, finger only, with the keyboard up and down.
  *
  * Zoomed by a double tap, the terminal is drawn at twice its size.
- * Upright, the bar under the keys moves down to match and the bottom view
- * gives up the room, so every row is on screen and the view scrolls sideways
- * only, with the key row under it. Held sideways, the
+ * Upright with the sheet closed, every row is on screen and the view scrolls
+ * sideways only, with the key row under it. Held sideways, the
  * doubled grid is taller than the screen and scrolls both ways. Either way a
  * keyboard coming up cuts the terminal short, and it scrolls to keep the
  * cursor's row in view above the keyboard (components/phone/usePhoneViewport.ts).
@@ -23,6 +22,7 @@ const {
   pinch,
   swipe,
   boxOf,
+  openPhoneSheet,
   waitForPhoneGrid,
 } = require('./helpers/phone');
 const { showKeyboard, hideKeyboard } = require('./helpers/keyboard-mock');
@@ -85,11 +85,10 @@ describeE2E(
   'Phone upright (390x844): the zoom shows every row, and the keyboard keeps the cursor in view',
   { context: phoneContext(PHONE) },
   (ctx) => {
-    test('zoom → the bar moves down and the bottom view gives the room, every row on screen at twice its size, sideways scroll only → keyboard up → the cursor row stays above it → zoom off', async () => {
+    test('with the sheet closed, zoom shows every row at twice its size; the keyboard keeps the cursor row in view, then unzoom restores the grid', async () => {
       await ctx.setupPage();
       await waitForPhoneGrid(ctx.page);
       const before = await boxOf(ctx.page, '.phone-pty .pane-container');
-      const barBefore = await boxOf(ctx.page, '[data-testid="phone-divider"]');
 
       await toggleZoom(ctx.page, true);
       const zoomed = await ctx.page.evaluate(() => {
@@ -98,7 +97,6 @@ describeE2E(
         const term = document.querySelector('.phone-pty');
         const lines = [...document.querySelectorAll('.phone-pty .pane-active .terminal-line')];
         return {
-          bar: box(document.querySelector('[data-testid="phone-divider"]')),
           lines: lines.length,
           first: box(lines[0]),
           last: box(lines[lines.length - 1]),
@@ -109,9 +107,6 @@ describeE2E(
           termUpright: term.scrollHeight - term.clientHeight,
         };
       });
-      // The bar follows the zoom: down by the room the terminal took.
-      expect(zoomed.bar.top).toBeGreaterThan(barBefore.top + before.height * 0.9);
-      expect(zoomed.bar.top).toBeGreaterThanOrEqual(zoomed.keys.bottom - 0.5);
       expect(zoomed.lines).toBeGreaterThanOrEqual(23);
       expect(zoomed.first.height).toBeGreaterThan(before.height / 24 + 2);
       expect(zoomed.last.bottom).toBeLessThanOrEqual(zoomed.viewport.bottom + 0.5);
@@ -138,9 +133,13 @@ describeE2E(
 
       await hideKeyboard(ctx.page);
       await toggleZoom(ctx.page, false);
-      expect((await boxOf(ctx.page, '[data-testid="phone-divider"]')).top).toBeCloseTo(
-        barBefore.top,
-        0,
+      await waitForCondition(
+        ctx.page,
+        async () =>
+          Math.abs((await boxOf(ctx.page, '.phone-pty .pane-container')).height - before.height) <
+          1,
+        10000,
+        'the grid to return to its original height',
       );
     }, 120000);
 
@@ -186,6 +185,7 @@ describeE2E(
         );
 
       // On the bottom view, the fingers sideways, as its slide between views goes.
+      await openPhoneSheet(ctx.page, 'Tree');
       const bottom = await boxOf(ctx.page, '.phone-bottom-stage');
       const y = bottom.top + bottom.height / 2;
       const along = (f) => bottom.left + bottom.width * f;
@@ -229,6 +229,7 @@ describeE2E(
       await pinch(ctx.page, far, near);
       await zoomTo(false, 'the bottom view');
       expect(await paneTakesFinger()).toBe(true);
+      await ctx.page.getByTestId('phone-menu-toggle').tap();
       // On the terminal, a pinch in slower than a hold, its first finger the
       // upper one coming down, as the finger that opens the scroll view does.
       const pane = await boxOf(ctx.page, '.pane-active [role="log"]');

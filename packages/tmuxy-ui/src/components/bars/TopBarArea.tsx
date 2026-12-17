@@ -24,6 +24,8 @@ export interface TopBarScope {
   readonly dockedRight: boolean;
   /** A phone's strip leaves the link's round trip to its bottom view. */
   readonly latency: boolean;
+  /** A phone opens the overview from the app menu rather than the strip. */
+  readonly hideOverview?: boolean;
 }
 
 /** What each `core.topbar.*` item draws, by id; nothing when it has nothing to show here. */
@@ -43,7 +45,7 @@ function topBarBuiltin(id: string, scope: TopBarScope): ReactNode {
     case 'core.topbar.new-tab':
       return <NewTabButton />;
     case 'core.topbar.overview':
-      return <TabOverviewToggle />;
+      return scope.hideOverview ? null : <TabOverviewToggle />;
     case 'core.topbar.right-sidebar-title':
       return scope.dockedRight ? <SidebarTitle side="right" /> : null;
     case 'core.topbar.right-sidebar':

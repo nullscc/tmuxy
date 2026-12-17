@@ -14,6 +14,7 @@ export const paletteActions = {
       enqueue.assign({ palette: null });
       return;
     }
+    if (context.phoneMenuOpen) enqueue.raise({ type: 'SET_PHONE_MENU_OPEN', open: false });
     enqueue.assign({ palette: event.mode });
     // The other sessions' tabs and panes are listed from the poll, which
     // runs only while a tree is on screen: ask for them now.

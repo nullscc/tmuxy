@@ -6,7 +6,7 @@
  * is seen to move.
  */
 
-import { memo, useState } from 'react';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { useAppSelector } from '../../machines/appHooks';
 import { menuPages } from '../../domain/menus/menuPages';
 import { phoneMenuSpec } from '../menus/specs/appMenu';
@@ -65,7 +65,7 @@ function Row({
 }: {
   node: AppMenuNode;
   dispatch: AppMenuDispatch;
-  open: (id: string) => void;
+  open: (id: string, keyboard: boolean) => void;
 }) {
   switch (node.kind) {
     case 'separator':
@@ -83,9 +83,9 @@ function Row({
           aria-haspopup="menu"
           data-menu-id={node.id}
           disabled={node.disabled}
-          onClick={() => {
+          onClick={(event) => {
             if (node.onOpen) dispatch(node.onOpen);
-            open(node.id);
+            open(node.id, event.detail === 0);
           }}
         >
           <span className="phone-menu-label">{node.label}</span>
@@ -154,17 +154,36 @@ export const PhoneMenu = memo(function PhoneMenu() {
   const spec = useAppSelector((ctx) => phoneMenuSpec(ctx, env, options));
   const [path, setPath] = useState<string[]>([]);
   const [direction, setDirection] = useState<Direction | null>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const nextFocus = useRef<{ kind: 'back' } | { kind: 'row'; id: string } | null>(null);
 
   const pages = menuPages(spec, path);
   const page = pages[pages.length - 1];
   const parent = pages.length > 1 ? pages[pages.length - 2] : null;
   const walked = pages.slice(1).map((p) => p.id as string);
 
-  const open = (id: string) => {
+  // A new page replaces the focused DOM row. Keep hardware-keyboard focus in
+  // the menu rather than leaving Tab and printable keys to the terminal.
+  useLayoutEffect(() => {
+    const target = nextFocus.current;
+    nextFocus.current = null;
+    if (!target) return;
+    if (target.kind === 'back') {
+      backRef.current?.focus();
+    } else {
+      const rows = pageRef.current?.querySelectorAll<HTMLButtonElement>('button[data-menu-id]');
+      [...(rows ?? [])].find((row) => row.dataset.menuId === target.id)?.focus();
+    }
+  }, [path]);
+
+  const open = (id: string, keyboard: boolean) => {
+    if (keyboard) nextFocus.current = { kind: 'back' };
     setDirection('forward');
     setPath([...walked, id]);
   };
-  const back = () => {
+  const back = (keyboard: boolean) => {
+    if (keyboard && page.id) nextFocus.current = { kind: 'row', id: page.id };
     setDirection('back');
     setPath(walked.slice(0, -1));
   };
@@ -174,10 +193,11 @@ export const PhoneMenu = memo(function PhoneMenu() {
       <div className="phone-menu-bar">
         {parent && (
           <button
+            ref={backRef}
             type="button"
             className="phone-menu-back"
             aria-label={`Back to ${parent.title ?? 'Menu'}`}
-            onClick={back}
+            onClick={(event) => back(event.detail === 0)}
           >
             <Chevron back />
             <span>{parent.title ?? 'Menu'}</span>
@@ -187,6 +207,7 @@ export const PhoneMenu = memo(function PhoneMenu() {
       </div>
       <div
         key={walked.join('/')}
+        ref={pageRef}
         className="phone-menu-page"
         role="menu"
         aria-label={page.title ?? 'Menu'}

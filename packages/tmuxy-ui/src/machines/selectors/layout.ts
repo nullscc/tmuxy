@@ -233,6 +233,15 @@ export function selectPhoneBottomView(
   return shownPhoneView(selectPhoneBottomViews(context), context.phoneBottomView);
 }
 
+/** The phone's dock is a permanent landscape column or the open portrait panel's front view. */
+export function selectPhoneDockVisible(context: AppMachineContext): boolean {
+  return (
+    context.phoneLayout &&
+    (context.phoneLandscape ||
+      (context.phoneMenuOpen && selectPhoneBottomView(context)?.kind === 'dock'))
+  );
+}
+
 /**
  * The size the dock's pane should have, or null before there is room to
  * measure. On a phone it is the bottom view the dock is drawn in. Beside the

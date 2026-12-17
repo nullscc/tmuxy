@@ -1,17 +1,4 @@
-/* Upright, the page and a sheet over it: the terminal and the key row on
-   top, edge to edge, then the bottom view as a sheet rounded above, its
-   handle along its top (PhoneDivider). The sheet takes what is left and is
-   the first to give when the phone's keyboard comes up; then the terminal is
-   cut short and scrolled to keep the cursor's row in view
-   (components/phone/usePhoneViewport.ts). Raised (`is-collapsed`, or
-   `--phone-sheet-lift` while a finger has the handle), the sheet rises over
-   the page and the tab strip, to the top of the screen under any safe-area
-   inset, by a negative margin, so the page keeps its size, and both fade to
-   black under it by `--phone-sheet-cover`. The rounding is the
-   phone's alone: every other corner of the app is square. App.tsx sets the
-   grid geometry on the app body and scopes the shared row count to the terminal. */
 .app-body-phone {
-  --phone-card-radius: 16px;
   flex-direction: column;
   background-color: var(--term-black);
 }
@@ -38,122 +25,51 @@
   height: calc(var(--tmuxy-font-size, 15px) * 1.27 + 2 * var(--spacing-md));
 }
 
-/* The sheet's lift and fade are the app container's, upright: the strip is
-   outside the body and fades with the page. */
-.app-container:has(> .app-body-phone:not(.is-landscape)) {
-  --phone-sheet-lift: 0px;
-  --phone-sheet-cover: 0;
-  --phone-sheet-settle-time: 280ms;
-  --phone-sheet-settle: var(--phone-sheet-settle-time) cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.app-container:has(> .app-body-phone.is-collapsed:not(.is-landscape)) {
-  --phone-sheet-lift: var(--phone-sheet-rise, 0px);
-  --phone-sheet-cover: 1;
-}
-
-/* The strip goes to the black the terminal fades to, its tabs fading into it,
-   and lies under the sheet: its own stacking never rises above it. */
-.app-container:has(> .app-body-phone:not(.is-landscape)) > .phone-tab-strip {
-  position: relative;
-  z-index: 0;
-  background: color-mix(
-    in srgb,
-    var(--term-black) calc(var(--phone-sheet-cover) * 100%),
-    transparent
-  );
-  transition: background-color var(--phone-sheet-settle);
-}
-
-.app-container:has(> .app-body-phone:not(.is-landscape)) > .phone-tab-strip .statusbar-inner {
-  opacity: calc(1 - var(--phone-sheet-cover));
-  transition: opacity var(--phone-sheet-settle);
-}
-
-.app-container:has(> .app-body-phone.is-collapsed:not(.is-landscape)) > .phone-tab-strip {
-  pointer-events: none;
-}
-
-.phone-top {
-  display: flex;
-  flex: 0 1 auto;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-  background-color: var(--bg-dark);
-  opacity: calc(1 - var(--phone-sheet-cover));
-  transition: opacity var(--phone-sheet-settle);
-}
-
-.app-body-phone.is-collapsed .phone-top {
-  pointer-events: none;
-}
-
-.phone-lower {
-  position: relative;
-  z-index: 1;
+/* The portrait screen takes what the keys leave below the top bar. The
+   absolutely positioned menu does not change that measurement. */
+.phone-top,
+.phone-screen {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
   min-height: 0;
-  margin-top: calc(-1 * var(--phone-sheet-lift));
-  overflow: hidden;
-  border-radius: var(--phone-card-radius) var(--phone-card-radius) 0 0;
-  background-color: rgb(var(--window-bg-rgb));
-  transition:
-    margin-top var(--phone-sheet-settle),
-    z-index 0s linear var(--phone-sheet-settle-time);
+  min-width: 0;
 }
 
-/* The cursor is one layer over the whole app (SmoothCursor.css), so a sheet
-   that covers the terminal, raised or under the finger, goes over that layer
-   too, and stays there until it has settled back. Not while the side pane
-   has the keyboard: its cursor is on the sheet. */
-.app-container:not(.has-sidebar-focus) .app-body-phone.is-collapsed:not(.is-landscape) .phone-lower,
-.app-container:not(.has-sidebar-focus) .app-body-phone[data-sheet-dragging] .phone-lower {
-  z-index: calc(var(--z-cursor) + 1);
-  transition:
-    margin-top var(--phone-sheet-settle),
-    z-index 0s;
+.phone-top {
+  background-color: var(--bg-dark);
 }
 
-/* The finger moves them; the transitions settle a release. */
-.app-body-phone[data-sheet-dragging] :is(.phone-top, .phone-lower),
-.app-container:has(> [data-sheet-dragging]) > .phone-tab-strip,
-.app-container:has(> [data-sheet-dragging]) > .phone-tab-strip .statusbar-inner,
-.app-no-animations .app-body-phone :is(.phone-top, .phone-lower),
-.app-no-animations > .phone-tab-strip,
-.app-no-animations > .phone-tab-strip .statusbar-inner {
-  transition: none !important;
+.phone-screen {
+  position: relative;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .app-body-phone :is(.phone-top, .phone-lower),
-  .phone-tab-strip,
-  .phone-tab-strip .statusbar-inner {
-    transition: none !important;
-  }
+.app-body-phone:not(.is-landscape) .phone-pty {
+  flex: 1 1 0;
 }
 
-.phone-divider {
+.phone-menu-popover {
+  --phone-menu-inset: var(--spacing-md);
+  --phone-menu-touch-gutter: 32px;
+  position: absolute;
+  inset-block-start: var(--phone-menu-inset);
+  inset-inline-end: var(--phone-menu-inset);
   display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  height: 20px;
-  cursor: row-resize;
-  touch-action: none;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(360px, calc(100% - var(--phone-menu-touch-gutter) - var(--phone-menu-inset)));
+  height: min(440px, calc(100% - 2 * var(--phone-menu-inset)));
+  overflow: hidden;
+  z-index: calc(var(--z-cursor) + 1);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-md);
+  background-color: rgb(var(--window-bg-rgb));
+  box-shadow: var(--shadow-lg);
 }
 
-.phone-divider-handle {
-  width: 40px;
-  height: 5px;
-  border-radius: 3px;
-  background-color: var(--border-medium);
-}
-
-.phone-divider[data-dragging] .phone-divider-handle {
-  background-color: var(--theme-accent);
+/* The single global cursor can belong to the dock inside the popup. */
+.app-body-phone.is-dock-typing .phone-menu-popover {
+  z-index: var(--z-sidebar-peek);
 }
 
 /* Held sideways, flat on the window's background as a desktop is: the tree
@@ -206,12 +122,24 @@
   border-right-width: 0;
 }
 
-/* The menu's button over the tree, where the desktop keeps it. */
+/* Latency, when present, above the landscape tree or menu. */
 .phone-side-strip {
   display: flex;
   flex: 0 0 26px;
   align-items: center;
   padding: 0 var(--spacing-lg);
+}
+
+.phone-side-strip:empty {
+  display: none;
+}
+
+.phone-tab-strip .phone-menu-toggle {
+  width: 36px;
+  height: 100%;
+  min-height: 28px;
+  cursor: pointer;
+  touch-action: manipulation;
 }
 
 .phone-menu-toggle.is-open {
@@ -267,12 +195,11 @@
   inset: 0 var(--pane-container-padding-x) var(--pane-container-padding-bottom);
 }
 
-/* Zoomed (the bar, or a double tap): the picture
+/* Zoomed by a double tap: the picture
    drawn at `--phone-zoom` times its size — a transform, so the container
    still measures the same and tmux is told nothing. The viewport is the
    scaled picture's full height, so every row is there, and scrolls
-   sideways. When the height does not fit — a keyboard up, a double tap past
-   the room the bottom view gives, or held sideways — the terminal box scrolls
+   sideways. When the height does not fit — a keyboard up, a double tap, or held sideways — the terminal box scrolls
    up and down, kept on the cursor's row (components/phone/usePhoneViewport.ts).
    The readable grid can also be taller than the available space.
    usePaneTouch.ts pans with one finger and hands off excess vertical travel
@@ -411,13 +338,6 @@
 .phone-tab-icon {
   display: block;
   flex: none;
-}
-
-/* The phone's keyboard up (components/phone/usePhoneViewport.ts marks the
-   root) while the side pane has it: the terminal above folds away and the
-   keys stay, so the side pane gets the room above the keyboard. */
-html.tmuxy-keyboard-up .app-body-phone.is-dock-typing:not(.is-landscape) .phone-pty {
-  flex: 0 0 0;
 }
 
 .phone-bottom-track {

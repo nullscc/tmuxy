@@ -1,4 +1,4 @@
-import { expect, waitFor } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { appContext } from './storyApp';
 export const ctx = appContext;
 
@@ -6,6 +6,27 @@ export const box = (el: Element | null) => {
   if (!el) throw new Error('missing element');
   return el.getBoundingClientRect();
 };
+
+/** Open the upright menu from its tab strip and verify it fits the visible screen. */
+export async function openPhonePanel(root: HTMLElement) {
+  const menu = within(root).getByRole('button', { name: /^Menu$/ });
+  await userEvent.click(menu);
+  const panel = within(root).getByRole('region', { name: 'Phone menu panel' });
+  await waitFor(() => {
+    expect(menu.getAttribute('aria-expanded')).toBe('true');
+    const bounds = box(panel);
+    const screen = box(root.querySelector('.phone-screen'));
+    expect(bounds.height).toBeGreaterThan(0);
+    expect(bounds.width).toBeLessThanOrEqual(360);
+    expect(bounds.height).toBeLessThanOrEqual(440);
+    expect(bounds.top).toBeGreaterThanOrEqual(screen.top);
+    expect(bounds.top - screen.top).toBeLessThan(10);
+    expect(bounds.right).toBeLessThanOrEqual(screen.right);
+    expect(screen.right - bounds.right).toBeLessThan(10);
+    expect(bounds.bottom).toBeLessThanOrEqual(screen.bottom + 0.5);
+  });
+  return panel;
+}
 
 /** One finger on `el`: a touch sequence, as the browser would dispatch it. */
 export function touch(
@@ -67,8 +88,8 @@ export async function swipeTimed(
  * is drawn with the fallback font's cell (rows of 13px, say) and redrawn
  * once the font is in (12px), a few milliseconds later on a dev machine and
  * later on a loaded runner. A story that measures the first and acts on the
- * second is off by the difference on every row: a drag of 150px on the bar
- * moved it 115. tests/helpers/phone.js waitForPhoneGrid is the E2E's own.
+ * second is off by the difference on every row. tests/helpers/phone.js
+ * waitForPhoneGrid is the E2E's own.
  */
 export async function phoneGridSettled(root: Element) {
   let seen: string | null = null;

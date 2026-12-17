@@ -1,15 +1,22 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULT_SPLIT } from '../../domain/phoneSplit';
-import { forgetPhoneSplitPref, loadPhoneSplitPref, savePhoneSplitPref } from '../prefs';
+import { loadPhoneZoomPref, savePhoneZoomPref } from '../prefs';
 
-describe('the phone split kept per device', () => {
+describe('the phone zoom kept per device', () => {
   afterEach(() => localStorage.clear());
 
-  it('comes back as it was left, and as the default once forgotten', () => {
-    expect(loadPhoneSplitPref()).toEqual(DEFAULT_SPLIT);
-    savePhoneSplitPref({ zoom: 1.75, collapsed: true });
-    expect(loadPhoneSplitPref()).toEqual({ zoom: 1.75, collapsed: true });
-    forgetPhoneSplitPref();
-    expect(loadPhoneSplitPref()).toEqual(DEFAULT_SPLIT);
+  it('recovers the old zoom without bringing back the old sheet', () => {
+    expect(loadPhoneZoomPref()).toBe(1);
+    localStorage.setItem('tmuxy-phone-split', '{"zoom":1.75,"collapsed":true}');
+    expect(loadPhoneZoomPref()).toBe(1.75);
+    savePhoneZoomPref(2);
+    expect(loadPhoneZoomPref()).toBe(2);
   });
+
+  it.each(['not json', '{"zoom":0.25}', '{"zoom":1e999}', '{"zoom":"2"}'])(
+    'uses the default for an invalid zoom: %s',
+    (stored) => {
+      localStorage.setItem('tmuxy-phone-split', stored);
+      expect(loadPhoneZoomPref()).toBe(1);
+    },
+  );
 });

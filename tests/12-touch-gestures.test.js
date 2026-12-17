@@ -173,8 +173,8 @@ describeE2E(
       await createWindowKeyboard(ctx.page);
       const selectedTab = () =>
         ctx.page.evaluate(() =>
-          [...document.querySelectorAll('.phone-tree .sidebar-tree-tab')].findIndex((t) =>
-            t.classList.contains('is-active'),
+          [...document.querySelectorAll('.phone-tab-strip .tab-name[data-window-id]')].findIndex(
+            (t) => t.getAttribute('aria-selected') === 'true',
           ),
         );
       await waitForCondition(

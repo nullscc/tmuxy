@@ -121,8 +121,12 @@ export const HoldKeyboardToCompose: Story = {
     await waitFor(() => expect(document.activeElement).toBe(area));
     // The whole screen, and the phone keyboard's help left on.
     const shown = box(dialog);
+    const viewport = window.visualViewport;
     expect(shown.top).toBeLessThan(40);
-    expect(shown.bottom).toBeGreaterThan(800);
+    expect(shown.bottom).toBeCloseTo(
+      (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight),
+      0,
+    );
     expect(area.getAttribute('autocorrect')).toBe('on');
     expect(area.getAttribute('spellcheck')).toBe('true');
     expect(parseFloat(getComputedStyle(area).fontSize)).toBeGreaterThanOrEqual(16);

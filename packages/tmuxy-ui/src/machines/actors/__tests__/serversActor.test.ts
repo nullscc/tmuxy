@@ -107,13 +107,19 @@ describe('the poll’s gate and cadence', () => {
     expect(visible({ sidebars: left(true) })).toBe(true);
     expect(visible({ sidebars: left(false) })).toBe(false);
     expect(visible({ sidebars: left(false), sidebarPeek: 'left' })).toBe(true);
-    expect(visible({ phoneLayout: true, phoneBottomView: PHONE_TREE_VIEW })).toBe(true);
-    expect(visible({ phoneLayout: true, phoneBottomView: PHONE_DOCK_VIEW })).toBe(false);
-    expect(visible({ phoneLayout: true, phoneBottomView: PHONE_MENU_VIEW })).toBe(false);
+    const portrait = { phoneLayout: true, phoneMenuOpen: true };
+    expect(visible({ ...portrait, phoneBottomView: PHONE_TREE_VIEW })).toBe(true);
+    expect(visible({ ...portrait, phoneBottomView: PHONE_DOCK_VIEW })).toBe(false);
+    expect(visible({ ...portrait, phoneBottomView: PHONE_MENU_VIEW })).toBe(false);
+    expect(visible({ ...portrait, phoneMenuOpen: false, phoneBottomView: PHONE_TREE_VIEW })).toBe(
+      false,
+    );
     // Held sideways the tree is the left column, unless the menu has its place.
     const sideways = { phoneLayout: true, phoneLandscape: true };
-    expect(visible({ ...sideways, phoneBottomView: PHONE_DOCK_VIEW })).toBe(true);
-    expect(visible({ ...sideways, phoneBottomView: PHONE_MENU_VIEW })).toBe(false);
+    expect(visible({ ...sideways, phoneBottomView: PHONE_MENU_VIEW })).toBe(true);
+    expect(visible({ ...sideways, phoneMenuOpen: true, phoneBottomView: PHONE_TREE_VIEW })).toBe(
+      false,
+    );
     expect(
       visible({ phoneLayout: false, phoneBottomView: PHONE_TREE_VIEW, sidebars: left(false) }),
     ).toBe(false);

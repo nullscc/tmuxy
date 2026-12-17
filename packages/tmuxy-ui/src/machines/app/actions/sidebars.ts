@@ -1,5 +1,4 @@
-import { PHONE_DOCK_VIEW } from '../../../domain/ui/phoneAreas';
-import { selectPhoneBottomView } from '../../selectors/layout';
+import { selectPhoneDockVisible } from '../../selectors/layout';
 import { assign, sendTo } from 'xstate';
 import { sidebarWindow } from '../../../domain/windows';
 import { act, type Ctx, type Enqueue } from '../actionTypes';
@@ -161,6 +160,7 @@ export const sidebarsActions = {
   sidebars_focus: act(({ context, event, enqueue }) => {
     if (event.type !== 'FOCUS_SIDEBAR') return;
     const { side } = event;
+    if (side === 'right' && context.phoneLayout && !selectPhoneDockVisible(context)) return;
     const pane = selectSidebarPane(context, side);
     const shut = !context.sidebars[side].open && context.sidebarPeek !== side;
     if (!pane) {
@@ -294,8 +294,8 @@ function reconcileSidebar(prev: Ctx, next: Ctx, side: SidebarSide, enqueue: Enqu
   const state = prev.sidebars[side];
   if (!was && now) {
     // The desktop's column, or for the dock the phone's bottom view, asked for it.
-    const requested =
-      state.open || (side === 'right' && selectPhoneBottomView(prev)?.id === PHONE_DOCK_VIEW);
+    const phoneDock = side === 'right' && prev.phoneLayout;
+    const requested = phoneDock ? selectPhoneDockVisible(prev) : state.open;
     enqueue.cancel(sidebarStartTimeoutId(side));
     patchSidebar(enqueue, side, { starting: false, startFailed: false });
     if (state.starting && !requested && !hidden) {
@@ -306,7 +306,10 @@ function reconcileSidebar(prev: Ctx, next: Ctx, side: SidebarSide, enqueue: Enqu
     }
     patchSidebar(enqueue, side, { open: !hidden });
     if (requested && !hidden) {
-      if (!state.keepKeyboard) enqueue.raise({ type: 'FOCUS_SIDEBAR' as const, side });
+      // The landscape dock starts in the background; it takes focus only on a tap.
+      if (!state.keepKeyboard && !(phoneDock && prev.phoneLandscape)) {
+        enqueue.raise({ type: 'FOCUS_SIDEBAR' as const, side });
+      }
       enqueue.raise({ type: 'SUPPRESS_ANIMATIONS' as const });
     }
   } else if (was && !now) {

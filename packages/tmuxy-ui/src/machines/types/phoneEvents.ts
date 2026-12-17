@@ -5,7 +5,7 @@ export type PhoneEvent =
   /** A double tap from a terminal pane, with a point for local zoom. */
   | { type: 'TOGGLE_PHONE_ZOOM'; paneId: PaneId; x?: number; y?: number }
   /** The bar between the phone's terminal and its bottom view, released. */
-  | { type: 'SET_PHONE_SPLIT'; zoom: number; collapsed: boolean }
+  | { type: 'SET_PHONE_MENU_OPEN'; open: boolean }
   | { type: 'SET_PHONE_BOTTOM_VIEW'; view: BottomView }
   | { type: 'SET_PHONE_DOCK_SIZE'; cols: number; rows: number }
   | { type: 'PHONE_SET_VIEWPORT_OWNER'; claim: boolean }

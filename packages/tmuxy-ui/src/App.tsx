@@ -29,9 +29,8 @@ import {
   selectGridType,
   selectPhoneZoom,
   selectPhoneZoomed,
-  selectPhoneBottomView,
+  selectPhoneDockVisible,
 } from './machines/selectors/layout';
-import { PHONE_DOCK_VIEW } from './domain/ui/phoneAreas';
 import { gridExtent } from './domain/paneGeometry';
 import { phoneShowsReadableGrid } from './machines/app/helpers';
 import {
@@ -65,10 +64,9 @@ import {
 } from './infra/dom/phoneLayout';
 import { PHONE_CONTAINER_PADDING } from './constants/layout';
 import { PhoneBottomView } from './components/phone/PhoneBottomView';
-import { PhoneDivider } from './components/phone/PhoneDivider';
 import { PhoneDock } from './components/phone/PhoneDock';
 import { PhoneLeftSide } from './components/phone/PhoneLeftSide';
-import { PhoneTabStrip } from './components/phone/PhoneTabStrip';
+import { PHONE_MENU_PANEL_ID, PhoneTabStrip } from './components/phone/PhoneTabStrip';
 
 /** The phone layout's geometry, for styles/phone.css. */
 const PHONE_GRID_STYLE = {
@@ -115,22 +113,20 @@ function App({ renderTabline }: { renderTabline?: RenderTabline } = {}) {
   const phoneReadable = useAppSelector(phoneShowsReadableGrid);
   const cursorKey = useAppSelector((ctx) => {
     const pane = ctx.panes.find((p) => p.tmuxId === ctx.activePaneId);
-    return pane ? `${pane.tmuxId} ${pane.y} ${pane.cursorY} ${pane.inMode}` : '';
+    return pane
+      ? `${pane.tmuxId} ${pane.y} ${pane.cursorX} ${pane.cursorY} ${pane.inMode} ${pane.cursorHidden} ${pane.alternateOn}`
+      : '';
   });
   const ptyRef = useRef<HTMLDivElement>(null);
   const zoomRef = useRef<HTMLDivElement>(null);
-  const lowerRef = useRef<HTMLDivElement>(null);
-  const topRef = useRef<HTMLDivElement>(null);
+  const phonePanelRef = useRef<HTMLDivElement>(null);
   const phoneZoom = useAppSelector(selectPhoneZoom);
   const phoneZoomed = useAppSelector(selectPhoneZoomed);
   const phoneZoomAt = useAppSelector((ctx) => ctx.phoneZoomAt);
-  const phoneCollapsed = useAppSelector((ctx) => ctx.phoneCollapsed);
-  // While the side pane types, the terminal above folds away and the keys
-  // stay (styles/phone.css).
+  const phoneMenuOpen = useAppSelector((ctx) => ctx.phoneMenuOpen);
+  // The menu must draw below the cursor while the dock itself has the keyboard.
   const dockTyping = useAppSelector(
-    (ctx) =>
-      selectPhoneBottomView(ctx)?.id === PHONE_DOCK_VIEW &&
-      selectSidebarHoldsKeyboard(ctx, 'right'),
+    (ctx) => selectPhoneDockVisible(ctx) && selectSidebarHoldsKeyboard(ctx, 'right'),
   );
   useVisualViewport(phone);
   useCursorInView(ptyRef, phone, cursorKey, phoneZoomed ? zoomRef : null);
@@ -222,9 +218,7 @@ function App({ renderTabline }: { renderTabline?: RenderTabline } = {}) {
   );
 
   // The tab strip stays above all of this (PhoneTabStrip). Upright, the page
-  // is the terminal and the keys, and the bottom view a sheet under them
-  // whose handle zooms the terminal or raises the sheet over the page
-  // (PhoneDivider).
+  // is the terminal and the keys. The menu opens over the screen below the strip.
   const phoneKeys = showLayout && <KeyRow />;
   // The grid and tmux's status line are one picture: zoomed (`phoneZoom`
   // past 1) it is scaled in the browser inside a viewport that scrolls
@@ -257,22 +251,31 @@ function App({ renderTabline }: { renderTabline?: RenderTabline } = {}) {
   );
   const phoneBody = landscape ? (
     <>
-      <div className="phone-side phone-side-left">{showLayout && <PhoneLeftSide />}</div>
+      <div ref={phonePanelRef} className="phone-side phone-side-left" id={PHONE_MENU_PANEL_ID}>
+        {showLayout && <PhoneLeftSide />}
+      </div>
       {phonePty}
       <div className="phone-side phone-side-right">{showLayout && <PhoneDock autoStart />}</div>
       {phoneKeys}
     </>
   ) : (
-    <>
-      <div ref={topRef} className="phone-top" data-testid="phone-top">
+    <div className="phone-top" data-testid="phone-top">
+      <div className="phone-screen">
         {phonePty}
-        {phoneKeys}
+        {showLayout && phoneMenuOpen && (
+          <div
+            ref={phonePanelRef}
+            className="phone-menu-popover"
+            id={PHONE_MENU_PANEL_ID}
+            role="region"
+            aria-label="Phone menu panel"
+          >
+            <PhoneBottomView />
+          </div>
+        )}
       </div>
-      <div ref={lowerRef} className="phone-lower">
-        <PhoneDivider topRef={topRef} ptyRef={ptyRef} lowerRef={lowerRef} />
-        {showLayout && <PhoneBottomView />}
-      </div>
-    </>
+      {phoneKeys}
+    </div>
   );
 
   return (
@@ -283,10 +286,14 @@ function App({ renderTabline }: { renderTabline?: RenderTabline } = {}) {
       }${cursorBlink ? ' app-cursor-blink' : ''}${animationsAllowed ? '' : ' app-no-animations'}`}
       style={cellMetricsStyle(cellMetrics) as React.CSSProperties}
     >
-      {phone ? <PhoneTabStrip /> : <StatusBar renderTabline={renderTabline} />}
+      {phone ? (
+        <PhoneTabStrip panelRef={phonePanelRef} ready={showLayout} />
+      ) : (
+        <StatusBar renderTabline={renderTabline} />
+      )}
       {isTauri() && <NativeMenuBar />}
       <div
-        className={`app-body${phone ? ' app-body-phone' : ''}${landscape ? ' is-landscape' : ''}${dockTyping ? ' is-dock-typing' : ''}${phoneCollapsed && !landscape ? ' is-collapsed' : ''}`}
+        className={`app-body${phone ? ' app-body-phone' : ''}${landscape ? ' is-landscape' : ''}${dockTyping ? ' is-dock-typing' : ''}`}
         style={phone ? PHONE_GRID_STYLE : undefined}
       >
         {/* Flex siblings of the pane container: an open sidebar shrinks it, so

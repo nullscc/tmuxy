@@ -12,6 +12,7 @@
   left: 0;
   right: 0;
   height: var(--app-height, 100dvh);
+  box-sizing: border-box;
   z-index: var(--z-palette);
   display: flex;
   flex-direction: column;

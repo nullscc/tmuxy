@@ -11,7 +11,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { PHONE, phoneContext, waitForPhoneGrid } = require('./helpers/phone');
+const { PHONE, phoneContext, openPhoneSheet, waitForPhoneGrid } = require('./helpers/phone');
 const { describeE2E, openSession, waitForCondition, tmuxyCli } = require('./helpers');
 const {
   CONFIG_URL,
@@ -143,6 +143,7 @@ describeE2E(
       await openSession(page, session, CONFIG_URL);
       await waitForPhoneGrid(page);
 
+      await openPhoneSheet(page);
       await waitForItems(
         page,
         'phone.bottom',
@@ -182,6 +183,7 @@ describeE2E(
         ['core.phone.tree', 'core.phone.dock'],
         'the menu view to leave the sheet',
       );
+      await page.getByRole('tab', { name: 'Tree', selected: true }).waitFor({ state: 'visible' });
       const keys = await waitForItems(
         page,
         'phone.keys',

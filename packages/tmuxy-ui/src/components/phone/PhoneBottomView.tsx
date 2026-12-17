@@ -1,13 +1,13 @@
 /**
- * PhoneBottomView — under the bar below the key row (PhoneDivider), the views
- * of the area `phone.bottom` side by side, in its order: by default the app
+ * PhoneBottomView — the portrait popover's views, in the configured
+ * `phone.bottom` order: by default the app
  * menu (PhoneMenu), the tabs/panes tree and the side pane (PhoneDock), and
  * any `list` panel the layout adds (SidebarList). The tab bar along the top
  * picks one, and a sideways swipe slides to the view beside as a swipe
  * between tabs does (components/phone/bottomSlide.ts); the swipe is the
  * sheet's, not a view's. The track moves on an inline transform
  * while the finger has it; React only mounts and unmounts the view riding
- * beside. While the phone's keyboard is up it is the part that gives.
+ * beside. The popover fits the visible viewport above the keyboard.
  */
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
