@@ -1,7 +1,6 @@
 /**
- * A combobox rather than a menu: the keyboard stays in the text box, where
- * typing has to go, and the arrows move a highlight through the list instead
- * of the focus (`aria-activedescendant`).
+ * The picker handles arrow navigation while focus stays on the picker or
+ * its search box. While editing, `aria-activedescendant` follows the highlight.
  */
 
 import { useEffect, useId, useRef, useState } from 'react';
@@ -23,8 +22,10 @@ const CONNECT_ID = 'session-connect';
 const isNamed = (item: SwitcherItem) => item.id !== CONNECT_ID && item.id !== NEW_SESSION_ID;
 
 interface SessionPickerProps {
+  /** Focus the filter on open; otherwise focus the picker without opening a keyboard. */
+  autoFocusSearch?: boolean;
   onChoose: (item: SwitcherItem) => void;
-  /** Escape in the filter box. The overlay leaves it out: it has nothing to close. */
+  /** Escape closes the popup. The detached picker leaves this unset. */
   onEscape?: () => void;
   /** False on the detached overlay: the connect flow opens a float, which needs a session. */
   withConnect?: boolean;
@@ -33,6 +34,7 @@ interface SessionPickerProps {
 }
 
 export function SessionPicker({
+  autoFocusSearch = true,
   onChoose,
   onEscape,
   withConnect = true,
@@ -64,12 +66,18 @@ export function SessionPicker({
   const listId = `${baseId}-list`;
   const optionId = (item: SwitcherItem) => `${baseId}-${item.id}`;
 
+  const pickerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  useEffect(() => inputRef.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    const initialFocus = autoFocusSearch ? inputRef.current : pickerRef.current;
+    initialFocus?.focus({ preventScroll: true });
+  }, [autoFocusSearch]);
   useActiveOptionInView(listRef, active?.id);
 
-  const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget && event.target !== inputRef.current) return;
+    if (event.nativeEvent.isComposing) return;
     const step = (by: number) => {
       if (items.length === 0) return;
       setActiveId(items[(activeIndex + by + items.length) % items.length].id);
@@ -98,7 +106,7 @@ export function SessionPicker({
   const named = items.some(isNamed);
 
   return (
-    <div className="session-picker">
+    <div ref={pickerRef} className="session-picker" tabIndex={-1} onKeyDown={onKeyDown}>
       <ComboboxInput
         inputRef={inputRef}
         className="session-picker-filter"
@@ -111,7 +119,6 @@ export function SessionPicker({
           setQuery(value);
           setActiveId(null);
         }}
-        onKeyDown={onKeyDown}
       />
       <div
         ref={listRef}

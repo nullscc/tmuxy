@@ -61,8 +61,9 @@ html.tmuxy-phone #root {
 
 /* Installed on a phone's home screen (the manifest's standalone display),
    the page runs under the status bar and the home indicator: the phone's
-   layout keeps clear of both, and an opaque band fills each (below). Held
-   sideways, it keeps clear of the notch on either side too. */
+   root's padding keeps controls clear of both and paints the inset with the
+   app background. Held sideways, it keeps clear of the notch on either side
+   too. */
 html.tmuxy-phone #root {
   padding-top: env(safe-area-inset-top, 0px);
   padding-right: env(safe-area-inset-right, 0px);
@@ -77,45 +78,24 @@ html.tmuxy-phone.tmuxy-keyboard-up #root {
   padding-bottom: 0;
 }
 
-/* The installed app's edges (App.tsx). iOS 26 draws a "scroll edge" blur
-   over the top of a home-screen web app and a band of
-   its own colour over the home indicator. WebKit leaves an edge alone when a
-   solid, hit-testable fixed or sticky box more than 10px tall covers it, but
-   it checks only where the status bar sits ABOVE the page: with the status
-   bar drawn over it (`black-translucent`) the blur stayed whatever covered
-   the edge. So index.html puts the status bar above the page, and the top
-   edge is the phone's root, fixed and painted (above). The top band is for an app installed before
-   that, still under a status bar drawn over it: it covers that bar's height
-   and is nothing otherwise. The bottom band covers the home indicator's safe
-   area, at least 11px. Only where the app is installed and laid out for a
-   phone. */
-.edge-band {
+/* The installed app's top edge (App.tsx). iOS 26 blurs the scroll edge
+   unless a solid, fixed or sticky box covers it where the status bar sits
+   above the page. index.html puts the status bar above the page and the
+   phone's fixed, painted root covers that edge. This band fills the top
+   inset for an app installed earlier with the status bar drawn over it. */
+.edge-band-top {
   display: none;
 }
 
 @media (display-mode: standalone) {
-  html.tmuxy-phone .edge-band {
+  html.tmuxy-phone .edge-band-top {
     display: block;
     position: fixed;
+    top: 0;
     right: 0;
     left: 0;
+    height: env(safe-area-inset-top, 0px);
     z-index: var(--z-edge-band);
     background-color: rgb(var(--window-bg-rgb));
-  }
-
-  html.tmuxy-phone .edge-band-top {
-    top: 0;
-    height: env(safe-area-inset-top, 0px);
-  }
-
-  html.tmuxy-phone .edge-band-bottom {
-    bottom: 0;
-    height: max(env(safe-area-inset-bottom, 0px), 11px);
-  }
-
-  /* The keyboard takes over the bottom edge; leave the keys hit-testable
-     down to its boundary when the browser also shrinks the layout viewport. */
-  html.tmuxy-phone.tmuxy-keyboard-up .edge-band-bottom {
-    display: none;
   }
 }

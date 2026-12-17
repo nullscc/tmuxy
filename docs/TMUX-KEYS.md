@@ -27,6 +27,10 @@ With `CSI > 4 ; 1 m` tmux keeps the classic bytes for the keys that have them, s
 
 The built-in phone **⏎** key uses Alt+Enter for multiline input. Unlike Shift+Enter, Alt+Enter stays distinct from ordinary Return even if the program did not ask for extended keys. Codex uses Alt+Enter to insert a line break; the pane application still owns that chord.
 
+## Tab in the shell and in Codex
+
+The phone toolbar's **Tab** and a desktop Tab focused on a terminal send the same horizontal tab byte (HT, `0x09`). The shell may use it for completion. Codex's default `composer.queue` binding treats Tab as a request to send or queue the draft. To turn off that binding for a single Codex launch, run `codex -c 'tui.keymap.composer.queue=[]'`. This leaves the normal Enter binding and slash-command completion in place; it does not turn Tab into text insertion in every editor. See the [Codex keymap configuration](https://developers.openai.com/zh-Hans/docs/config-file/config-basic). The browser regression `12-touch-keys-tab.test.js` checks the touch path against a program that reads the actual terminal bytes.
+
 ## By tmux version
 
 | | 3.2 to 3.4 | 3.5 and later |

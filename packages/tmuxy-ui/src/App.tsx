@@ -303,10 +303,7 @@ function App({ renderTabline }: { renderTabline?: RenderTabline } = {}) {
         {showLayout && !phone && <Sidebar side="right" />}
       </div>
       {!phone && <TmuxStatusBar />}
-      {/* Installed on a phone: the solid bands over the status bar and the
-          home indicator (standalone.css says why). */}
-      {phone && <div className="edge-band edge-band-top" aria-hidden="true" />}
-      {phone && <div className="edge-band edge-band-bottom" aria-hidden="true" />}
+      {phone && <div className="edge-band-top" aria-hidden="true" />}
       {showLayout && <CommandPalette />}
       <KeyboardSessionMenu />
       <Snackbar />

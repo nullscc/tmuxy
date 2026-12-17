@@ -17,7 +17,7 @@ interface ComboboxInputProps {
   placeholder: string;
   value: string;
   onValue: (value: string) => void;
-  onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void;
+  onKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
 }
 
 export function ComboboxInput({

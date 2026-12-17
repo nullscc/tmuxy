@@ -33,7 +33,13 @@ const BYTES = {
       Enter: 'CR',
       Tab: 'TAB',
     },
-    askedNothing: { 'Shift+Enter': 'CR', 'Control+Enter': 'CR', 'Control+i': 'TAB', Enter: 'CR' },
+    askedNothing: {
+      'Shift+Enter': 'CR',
+      'Control+Enter': 'CR',
+      'Control+i': 'TAB',
+      Enter: 'CR',
+      Tab: 'TAB',
+    },
   },
   // Older tmux writes CSI u by itself and folds Ctrl+I into Tab even for a
   // program that asked. For one that did not, it cannot encode Shift+Enter, so
@@ -52,6 +58,7 @@ const BYTES = {
       'Control+Enter': null,
       'Control+i': 'TAB',
       Enter: 'CR',
+      Tab: 'TAB',
     },
   },
 };

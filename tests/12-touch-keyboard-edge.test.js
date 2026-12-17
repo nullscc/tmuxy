@@ -6,117 +6,126 @@ describeE2E(
   'Phone keyboard meets the direction toolbar',
   { context: phoneContext(PHONE) },
   (ctx) => {
-    test('the bottom of the keys stays visible and tappable until the keyboard goes away', async () => {
+    test('the bottom of the keys stays visible and tappable with or without the keyboard', async () => {
       await ctx.setupPage();
       const { page } = ctx;
       await waitForPhoneGrid(page);
 
-      // Use the installed app's actual edge-band styles and give Chromium the
-      // home indicator inset a phone reports. Headless Chromium runs in a tab.
-      const inset = 24;
       const cdp = await page.context().newCDPSession(page);
-      await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: inset } });
-      await cdp.detach();
-      await page.evaluate(() => {
-        const installed = [...document.styleSheets]
-          .flatMap((sheet) => [...sheet.cssRules])
-          .find((rule) => rule.conditionText === '(display-mode: standalone)');
-        installed.media.mediaText = 'all';
-      });
-
       const keyboardKey = page.locator('[data-key-row="⌨"]');
       const keyboardFocused = () =>
         page.locator('input[data-keyboard-target]').evaluate((el) => document.activeElement === el);
       const keyboardHeight = 280;
-      const edge = PHONE.height - keyboardHeight;
 
-      async function waitForHomeIndicator() {
-        await waitForCondition(
-          page,
-          () =>
-            page.evaluate(
-              ({ height, inset }) => {
-                const keys = document.querySelector('.key-row').getBoundingClientRect();
-                const band = document.querySelector('.edge-band-bottom');
-                return (
-                  Math.abs(keys.bottom - (height - inset)) < 1 &&
-                  document.elementFromPoint(keys.width / 2, height - 2) === band
-                );
-              },
-              { height: PHONE.height, inset },
-            ),
-          5000,
-          'the home indicator band below the toolbar',
-        );
-      }
-
-      function waitForKeysAt(edge, mode) {
+      function waitForKeysAt(edge, state, inset = 0) {
+        let last;
         return waitForCondition(
           page,
-          () =>
-            page.evaluate((edge) => {
-              const row = document.querySelector('.key-row');
-              if (Math.abs(row.getBoundingClientRect().bottom - edge) >= 1) return false;
-              const bottomKeys = [...row.querySelectorAll('button')].filter(
-                (key) => Math.abs(key.getBoundingClientRect().bottom - edge) < 1,
-              );
-              if (!bottomKeys.length) return false;
-              let arrow;
-              for (const key of bottomKeys) {
-                const box = key.getBoundingClientRect();
-                const x = box.left + box.width / 2;
-                const y = box.bottom - 2;
-                if (
-                  box.width <= 0 ||
-                  box.height <= 2 ||
-                  box.left < 0 ||
-                  box.right > window.innerWidth ||
-                  !key.contains(document.elementFromPoint(x, y))
-                ) {
-                  return false;
+          async () => {
+            last = await page.evaluate(
+              ({ edge, inset }) => {
+                const row = document.querySelector('.key-row');
+                const rowBox = row.getBoundingClientRect();
+                if (Math.abs(rowBox.bottom - edge) >= 1) return { bottom: rowBox.bottom };
+                const bottomKeys = [...row.querySelectorAll('button')].filter(
+                  (key) => Math.abs(key.getBoundingClientRect().bottom - edge) < 1,
+                );
+                let arrow;
+                for (const key of bottomKeys) {
+                  const box = key.getBoundingClientRect();
+                  const x = box.left + box.width / 2;
+                  const y = box.bottom - 2;
+                  const hit = document.elementFromPoint(x, y);
+                  if (
+                    box.width <= 0 ||
+                    box.height <= 2 ||
+                    box.left < 0 ||
+                    box.right > window.innerWidth ||
+                    !key.contains(hit)
+                  ) {
+                    return { key: key.getAttribute('aria-label'), hit: hit?.className, x, y };
+                  }
+                  if (key.matches('[data-arrow]')) arrow = { x, y };
                 }
-                if (key.matches('[data-arrow]')) arrow = { x, y };
-              }
-              return arrow;
-            }, edge),
+                if (inset > 0) {
+                  const y = edge + inset / 2;
+                  for (const key of bottomKeys) {
+                    const box = key.getBoundingClientRect();
+                    const x = box.left + box.width / 2;
+                    const control = document
+                      .elementFromPoint(x, y)
+                      ?.closest('button,input,a[href],[role="button"]');
+                    if (control) return { unsafe: control.getAttribute('aria-label'), x, y };
+                  }
+                }
+                return { arrow, bottomKeys: bottomKeys.length };
+              },
+              { edge, inset },
+            );
+            return last.arrow;
+          },
           5000,
-          `every bottom key to touch the keyboard edge and receive taps (resizes-${mode})`,
+          () => `the bottom keys to be tappable at y=${edge} (${state}): ${JSON.stringify(last)}`,
         );
       }
 
-      await waitForHomeIndicator();
-      for (const mode of ['layout', 'visual']) {
-        await keyboardKey.tap();
-        await waitForCondition(page, keyboardFocused, 5000, 'the terminal keyboard to open');
-        if (mode === 'layout') await page.setViewportSize({ width: PHONE.width, height: edge });
-        else await showKeyboard(page, keyboardHeight);
+      async function exercise(display) {
+        for (const inset of [0, 24]) {
+          await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: inset } });
+          const restingEdge = PHONE.height - inset;
+          const scenario = `${display}, ${inset}px home inset`;
+          await waitForKeysAt(restingEdge, `${scenario}, keyboard down`, inset);
 
-        const arrow = await waitForKeysAt(edge, mode);
-        await page.touchscreen.tap(arrow.x, arrow.y);
-        await waitForCondition(
-          page,
-          keyboardFocused,
-          5000,
-          'the keyboard to stay open after the tap',
-        );
+          for (const mode of ['layout', 'visual']) {
+            const setKeyboardHeight = (height) =>
+              mode === 'layout'
+                ? page.setViewportSize({ width: PHONE.width, height: PHONE.height - height })
+                : height > 0
+                  ? showKeyboard(page, height)
+                  : hideKeyboard(page);
 
-        // Blur first: the inset is restored when the viewport returns, not at
-        // the start of the native keyboard's dismissal animation.
-        await keyboardKey.tap();
-        await waitForCondition(
-          page,
-          async () => !(await keyboardFocused()),
-          5000,
-          'the terminal keyboard to close',
-        );
-        const halfway = PHONE.height - keyboardHeight / 2;
-        if (mode === 'layout') await page.setViewportSize({ width: PHONE.width, height: halfway });
-        else await showKeyboard(page, keyboardHeight / 2);
-        await waitForKeysAt(halfway, mode);
+            await keyboardKey.tap();
+            await waitForCondition(page, keyboardFocused, 5000, 'the terminal keyboard to open');
+            await setKeyboardHeight(keyboardHeight);
+            const state = `${scenario}, resizes-${mode}`;
+            const arrow = await waitForKeysAt(PHONE.height - keyboardHeight, `${state}, up`);
+            await page.touchscreen.tap(arrow.x, arrow.y);
+            await waitForCondition(
+              page,
+              keyboardFocused,
+              5000,
+              'the terminal keyboard to stay open after the edge tap',
+            );
 
-        if (mode === 'layout') await page.setViewportSize(PHONE);
-        else await hideKeyboard(page);
-        await waitForHomeIndicator();
+            // Blur first: restore the inset only when dismissal finishes.
+            await keyboardKey.tap();
+            await waitForCondition(
+              page,
+              async () => !(await keyboardFocused()),
+              5000,
+              'the terminal keyboard to close',
+            );
+            await setKeyboardHeight(keyboardHeight / 2);
+            await waitForKeysAt(PHONE.height - keyboardHeight / 2, `${state}, dismissing`);
+            await setKeyboardHeight(0);
+            await waitForKeysAt(restingEdge, `${state}, down again`, inset);
+          }
+        }
+      }
+
+      try {
+        await exercise('browser');
+        // Headless Chromium runs in a tab. Activate the installed app's real
+        // stylesheet rules to exercise the standalone edge in the same test.
+        await page.evaluate(() => {
+          const installed = [...document.styleSheets]
+            .flatMap((sheet) => [...sheet.cssRules])
+            .find((rule) => rule.conditionText === '(display-mode: standalone)');
+          installed.media.mediaText = 'all';
+        });
+        await exercise('standalone CSS');
+      } finally {
+        await cdp.detach();
       }
     });
   },

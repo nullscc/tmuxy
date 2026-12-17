@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppSelector } from '../machines/appHooks';
+import { selectPhoneLayout } from '../machines/selectors/layout';
 import { selectAnimationsAllowed } from '../machines/selectors/ui';
 import { surfacePortalTarget, useFloatingSurface } from './floating/useFloatingSurface';
 import { useMenuDispatch } from './menus/SpecMenu';
@@ -37,6 +38,7 @@ interface SessionMenuProps {
 export function SessionMenu({ anchorRef, onClose }: SessionMenuProps) {
   const sessionName = useAppSelector((ctx) => ctx.sessionName);
   const currentServerId = useAppSelector((ctx) => ctx.currentServerId);
+  const phone = useAppSelector(selectPhoneLayout);
   const animations = useAppSelector(selectAnimationsAllowed);
   const dispatch = useMenuDispatch();
   const closeRef = useRef(onClose);
@@ -110,7 +112,11 @@ export function SessionMenu({ anchorRef, onClose }: SessionMenuProps) {
         if (!event.currentTarget.contains(event.relatedTarget)) closeRef.current();
       }}
     >
-      <SessionPicker onChoose={choose} onEscape={() => closeRef.current()} />
+      <SessionPicker
+        autoFocusSearch={!phone}
+        onChoose={choose}
+        onEscape={() => closeRef.current()}
+      />
     </div>,
     surfacePortalTarget(),
   );

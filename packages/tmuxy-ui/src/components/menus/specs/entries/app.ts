@@ -64,6 +64,7 @@ const SESSION: Record<string, MenuEntry> = {
       ctx.phoneLayout &&
       actionItem(ctx.keybindings, 'core.session.picker', {
         label: 'List',
+        icon: 'tabs',
         disabled: s.env.isDemo || !ctx.connected || ctx.activePaneId === null,
       }),
   ),
