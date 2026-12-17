@@ -9,8 +9,7 @@
    inset, by a negative margin, so the page keeps its size, and both fade to
    black under it by `--phone-sheet-cover`. The rounding is the
    phone's alone: every other corner of the app is square. App.tsx sets the
-   grid's geometry (`--phone-rows`, `--phone-container-padding`,
-   `--phone-status-row`, `--phone-landscape-keys`) on the app body. */
+   grid geometry on the app body and scopes the shared row count to the terminal. */
 .app-body-phone {
   --phone-card-radius: 16px;
   flex-direction: column;
@@ -219,9 +218,9 @@
   color: var(--theme-accent);
 }
 
-/* The terminal at the phone's cell (App.tsx scopes the type to it): one
-   picture of 24 rows of grid and tmux's status line under them. The 80
-   columns are cut from the screen's width less 4px of padding each side —
+/* The terminal at the phone's fitted cell (App.tsx scopes the type to it):
+   one picture of the shared grid and tmux's status line under it. The
+   nominal 80-column budget uses the screen's width less 4px of padding each side —
    the grid's outer borders are drawn half a cell outside the panes, and with
    no padding they were off the screen (the same 4px below). The status line
    is its own row, or 24px while its prompt is typed into. */
@@ -295,8 +294,8 @@
   transform: scale(var(--phone-zoom));
 }
 
-/* The status hints are written for 80 columns (statusLineHints.ts), so at
-   80% of the phone's cell the whole line fits the screen. */
+/* The status hints are written for 80 columns (statusLineHints.ts). App.tsx
+   cuts them to the nominal phone cell, so the shared grid can scale separately. */
 .phone-pty {
   --tmuxy-small-font-size: calc(var(--tmuxy-font-size) * 0.8);
 }

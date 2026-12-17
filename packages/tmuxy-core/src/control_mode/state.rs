@@ -223,6 +223,9 @@ pub struct StateAggregator {
     panes: HashMap<PaneId, PaneState>,
     windows: HashMap<WindowId, WindowState>,
     active_window_id: Option<WindowId>,
+    /// A guest sets manual sizing at setup. A native-aware monitor waits
+    /// until it knows what size to apply, so it can keep a native view intact.
+    pub(in crate::control_mode) manual_window_setup: bool,
     /// Panes with a capture in flight: no second one is sent while one is
     /// pending (`queue_captures`: the one on its way shows every change
     /// reported before its answer), and the first state waits for the
@@ -333,6 +336,7 @@ impl StateAggregator {
             panes: HashMap::new(),
             windows: HashMap::new(),
             active_window_id: None,
+            manual_window_setup: true,
             pending_captures: std::collections::VecDeque::new(),
             panes_synced: false,
             windows_synced: false,

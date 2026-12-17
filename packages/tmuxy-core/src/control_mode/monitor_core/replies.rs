@@ -18,6 +18,10 @@ pub(super) enum Waiter<W> {
     CallerRunShell(W, String),
     /// The batch of reads out on a paced link (`reads`).
     Reads,
+    /// The native terminals watching the windows (`sizing`).
+    NativeSizes,
+    /// The local policy of a window before claiming its browser viewport.
+    WindowSizePolicy(WindowId),
 }
 
 /// Keystrokes (`send-keys`, pinned or not) are not marker-wrapped: they are
@@ -116,6 +120,7 @@ impl<W> MonitorCore<W> {
         id: u64,
         output: String,
         error: Option<String>,
+        now: Instant,
     ) -> Vec<Action<W>> {
         let mut actions = Vec::new();
         match self.replies.remove(&id) {
@@ -130,6 +135,16 @@ impl<W> MonitorCore<W> {
                 ));
             }
             Some((Waiter::Reads, _, _)) => self.reads.answered(),
+            Some((Waiter::NativeSizes, _, _)) => {
+                self.native_sizes_reply(error.is_none().then_some(output.as_str()), now);
+            }
+            Some((Waiter::WindowSizePolicy(id), _, _)) => {
+                if let Some(native) = &mut self.native_sizes {
+                    native
+                        .leases
+                        .reply(id, error.is_none().then_some(output.as_str()));
+                }
+            }
             Some((Waiter::ReportFailure, _, _)) => {
                 messages(&mut actions, output.lines());
                 // tmux answers a control client's `show-messages` or
@@ -199,6 +214,12 @@ impl<W> MonitorCore<W> {
                 Waiter::Reads => {
                     warn_unanswered(id, heard, "reads not answered in time");
                     self.reads.answered();
+                }
+                Waiter::NativeSizes => self.native_sizes_reply(None, now),
+                Waiter::WindowSizePolicy(id) => {
+                    if let Some(native) = &mut self.native_sizes {
+                        native.leases.reply(id, None);
+                    }
                 }
                 // A long `run-shell` is a legitimate reason for a late END
                 // marker; with nobody waiting there is nothing to report.

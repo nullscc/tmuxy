@@ -75,11 +75,11 @@ export const LIST_PANES_COMMAND = `list-panes -a -F '${PANES_FORMAT}'`;
 /**
  * Parse raw `list-windows -a` + `list-panes -a` output into session nodes.
  *
- * Windows are index-ordered within a session; sessions are name-ordered. tmuxy-internal windows (floats, groups,
- * the hidden sidebar/backdrop) are dropped; panes orphaned from a kept window
- * are dropped too. A pane-group member parked in the stash session is listed
- * with the tab its group is shown in — it is that tab's pane, out of view — so
- * its cwd and branch reach the tree like any other.
+ * Windows are index-ordered within a session; sessions are name-ordered. A
+ * running session can have only internal windows, so it stays in the list
+ * with no visible windows or panes. A pane-group member parked in the stash
+ * session is listed with its group's visible tab, so its cwd and branch
+ * reach the tree like any other.
  */
 export function parseSessions(windowsOut: string, panesOut: string): SessionTreeNode[] {
   const bySession = new Map<string, SessionTreeNode>();
@@ -98,9 +98,10 @@ export function parseSessions(windowsOut: string, panesOut: string): SessionTree
     const [session, windowId, index, name, type] = line.split(SEP);
     if (!session || !isWindowId(windowId)) continue;
     if (session === STASH_SESSION) continue;
+    const node = ensure(session);
     if (HIDDEN_WINDOW_TYPES.has(type)) continue;
     keptWindowIds.add(windowId);
-    ensure(session).windows.push({
+    node.windows.push({
       id: windowId,
       index: Number(index) || 0,
       name: name ?? '',

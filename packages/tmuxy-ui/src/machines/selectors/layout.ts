@@ -284,9 +284,8 @@ export function selectPhoneLandscape(context: AppMachineContext): boolean {
 }
 
 /**
- * The pane grid's own type when it is not the chrome's: on a phone, the font
- * size and row height that fit 80 columns across; under a `@tmuxy-size` other
- * than `smallest`, the ones that fit the window tmux was given. Null otherwise.
+ * The pane grid's own type, when the window's cell geometry needs a different
+ * font and row height from the chrome. The phone always supplies its own.
  */
 export const selectGridType = createMemoizedSelector(
   (context: AppMachineContext) => ({

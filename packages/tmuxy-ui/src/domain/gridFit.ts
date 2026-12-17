@@ -2,12 +2,10 @@
  * Fitting the pane grid to a window tmux sized for someone else.
  *
  * Under `@tmuxy-size smallest` (the default) every client asks for what its
- * pane container holds and tmux takes the smallest, so the grid always fits.
- * The other modes size the window to something else — the largest client,
- * the one used last, a fixed `COLSxROWS` — and each client then draws that
- * grid in a cell cut to fit its own container, the way the phone layout fits
- * 80 columns (infra/dom/phoneLayout.ts). The chrome and the sidebar columns keep
- * the measured cell; only the grid is scaled.
+ * pane container holds and tmuxy normally takes the smallest. A native
+ * viewer or another size policy can give the window a larger grid. Each
+ * client fits its cells to the space available. The chrome and the sidebar
+ * columns keep the measured cell; only the grid is scaled.
  */
 
 import type { SizePolicy } from './wire';
@@ -41,9 +39,8 @@ const SCALE_EPSILON = 0.005;
  * font measures at `fontPx` (the chrome's terminal size).
  *
  * A grid too big for the container shrinks; a fixed one also grows to fill a
- * bigger container (the app "stretches"). A `largest` or `latest` grid that
- * already fits stays at the measured cell, the blank band beside it being what
- * `smallest` leaves a larger client too.
+ * bigger container (the app "stretches"). Other policies keep the measured
+ * cell when the grid already fits.
  */
 export function fitGridCell(input: {
   measured: GridCell;
@@ -53,7 +50,6 @@ export function fitGridCell(input: {
   fontPx: number;
 }): GridCell {
   const { measured, policy, grid, container, fontPx } = input;
-  if (policy.mode === 'smallest') return measured;
   if (grid.cols <= 0 || grid.rows <= 0 || container.width <= 0 || container.height <= 0) {
     return measured;
   }
@@ -61,8 +57,7 @@ export function fitGridCell(input: {
     container.width / (grid.cols * measured.charWidth),
     container.height / (grid.rows * measured.charHeight),
   );
-  if (policy.mode !== 'fixed' && scale >= 1) return measured;
-  if (Math.abs(scale - 1) < SCALE_EPSILON) return measured;
+  if (scale >= 1 && (policy.mode !== 'fixed' || scale - 1 < SCALE_EPSILON)) return measured;
 
   const advancePerPx = (measured.charWidth - measured.cellGap) / fontPx;
   const fontSize = Math.floor(fontPx * scale * 10) / 10;

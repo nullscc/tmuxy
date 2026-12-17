@@ -50,19 +50,24 @@ impl<W> MonitorCore<W> {
         host: AttachConfig,
         now: Instant,
     ) -> Vec<String> {
-        self.current_window_size = Some(size);
-        // `window-size manual` before the resize, or the resize SIGWINCHes the
-        // shell into a prompt redraw that races the captures (M4). Set on the
-        // current window only, the one the resize reaches.
-        let mut commands = vec![
-            "set window-size manual".to_string(),
-            format!(
+        let mut commands = Vec::new();
+        if self.native_sizes.is_some() {
+            // Preserve the real window as we attach and learn who's using it.
+            if let Some(lines) = self.poll_native_sizes(now) {
+                commands.extend(lines);
+            }
+        } else {
+            self.current_window_size = Some(size);
+            // `window-size manual` before the resize, or the resize SIGWINCHes
+            // the shell into a prompt redraw that races the captures (M4).
+            commands.push("set window-size manual".to_string());
+            commands.push(format!(
                 "resizew -t {} -x {} -y {}",
                 crate::tmux_quote(&self.session),
                 size.0,
                 size.1
-            ),
-        ];
+            ));
+        }
         commands.extend(host.config);
         commands.extend(enforced_settings());
         commands.extend(host.host);

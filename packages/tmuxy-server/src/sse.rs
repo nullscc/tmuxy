@@ -58,13 +58,15 @@ pub(super) enum SessionRejection {
     /// A session that does not exist, when the server already has as many as
     /// it will create on its own; a 503.
     TooMany,
+    /// The server is detaching all its monitors; a 503.
+    Stopping,
 }
 
 impl SessionRejection {
     fn status(&self) -> StatusCode {
         match self {
             Self::Invalid => StatusCode::BAD_REQUEST,
-            Self::TooMany => StatusCode::SERVICE_UNAVAILABLE,
+            Self::TooMany | Self::Stopping => StatusCode::SERVICE_UNAVAILABLE,
         }
     }
 
@@ -72,12 +74,14 @@ impl SessionRejection {
         match self {
             Self::Invalid => "invalid session name",
             Self::TooMany => "too many sessions to create another",
+            Self::Stopping => "server is shutting down",
         }
     }
 
     pub(super) fn into_command_failure(self) -> Response {
         let error = match self {
             Self::Invalid | Self::TooMany => CommandError::invalid(self.message()),
+            Self::Stopping => CommandError::unavailable(self.message()),
         };
         command_failure(self.status(), error)
     }
@@ -171,6 +175,9 @@ pub async fn sse_handler(
     // its cap.
     let (session_rx, session_broadcast, runtime) = {
         let mut sessions = state.sessions.write().await;
+        if state.shutdown.is_cancelled() {
+            return SessionRejection::Stopping.into_response();
+        }
         let conns = sessions
             .entry(session.clone())
             .or_insert_with(|| SessionConnections::new(&session, &state));
@@ -201,8 +208,7 @@ pub async fn sse_handler(
                         cleanup_connection(&cleanup_state, &cleanup_session, conn_id).await;
                     }
                     _ = shutdown.cancelled() => {
-                        // Server shutting down — skip the cleanup chore; the
-                        // monitor's own shutdown path will tear down the session.
+                        // The server is draining all monitors together.
                     }
                 }
             })

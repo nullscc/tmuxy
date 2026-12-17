@@ -160,6 +160,9 @@ impl Host for ServerHost {
 
     /// The session may have been cleaned up between the connect and now.
     async fn connected(&mut self) -> bool {
+        if self.state.shutdown.is_cancelled() {
+            return false;
+        }
         let watched = self.state.sessions.read().await.contains_key(&self.session);
         if !watched {
             warn!(session = %self.session, "session gone before the monitor attached, stopping");

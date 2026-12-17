@@ -35,7 +35,7 @@ fn resizing_monitor() -> (MonitorCommandSender, Resizes) {
     let seen = Arc::clone(&resizes);
     tokio::spawn(async move {
         while let Some(cmd) = rx.recv().await {
-            if let MonitorCommand::ResizeWindow { cols, rows } = cmd {
+            if let MonitorCommand::ResizeWindow { cols, rows, .. } = cmd {
                 seen.lock().unwrap().push((cols, rows));
             }
         }

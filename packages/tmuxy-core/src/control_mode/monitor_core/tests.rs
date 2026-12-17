@@ -315,6 +315,29 @@ fn the_idle_heartbeat_lists_panes_before_windows() {
     );
 }
 
+#[test]
+fn in_band_size_queries_do_not_keep_the_idle_heartbeat_from_running() {
+    let (mut core, start) = core("app");
+    core.watch_native_sizes(start);
+    core.attach_commands((80, 24), AttachConfig::default(), start);
+    let id = core.next_reply_id.to_string();
+    let reply = [
+        marked(&core, REPLY_BEGIN_MARKER, &id),
+        response("@0|160|48|attached"),
+        marked(&core, REPLY_END_MARKER, &id),
+    ];
+    let heartbeat_at = start + IDLE_THRESHOLD;
+    for event in reply {
+        core.step(event, heartbeat_at - Duration::from_millis(1));
+    }
+    let actions = core.tick(heartbeat_at);
+    let relist = core.aggregator().markers().window_relist_commands();
+    assert_eq!(
+        sent(&actions),
+        relist.iter().map(String::as_str).collect::<Vec<_>>()
+    );
+}
+
 /// M7.
 #[test]
 fn a_callers_command_is_answered_by_its_reply_or_its_timeout() {

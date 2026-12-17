@@ -8,9 +8,15 @@ import type {
   KeyboardOwner,
 } from '../types/domain';
 import type { Ctx, EnqueueAction } from './actionTypes';
-import { fitGridCell, fixedGridSize, type GridCell } from '../../domain/gridFit';
+import {
+  DEFAULT_SIZE_POLICY,
+  fitGridCell,
+  fixedGridSize,
+  type GridCell,
+} from '../../domain/gridFit';
 import { gridExtent } from '../../domain/paneGeometry';
 import { wholeCells } from '../../domain/cellGeometry';
+import { PHONE_COLS, PHONE_ROWS } from '../../infra/dom/phoneLayout';
 
 /**
  * Hand the keyboard to `owner`. Exactly one surface holds it, so taking it is
@@ -31,9 +37,10 @@ export function releaseKeyboard(enqueue: EnqueueAction, from: KeyboardOwner['kin
 
 /**
  * The grid's cell for this context: the measured cell, fitted to the window
- * when `@tmuxy-size` sized it for someone else (domain/gridFit.ts). A fixed
- * size fits the grid it asks for, even before tmux has applied it; the
- * phone layout keeps its own cut cell.
+ * when the shared grid exceeds this client's space. A desktop fixed size
+ * fits the grid it asks for even before tmux has applied it. The phone fits
+ * the reported grid to its nominal 80 × 24 budget, independent of the pane
+ * height the resulting cell creates.
  */
 export function fittedGridCell(
   context: Pick<
@@ -50,17 +57,27 @@ export function fittedGridCell(
     | 'baseFontSize'
   >,
 ): GridCell {
-  if (context.phoneLayout) return context.measuredCell;
-  const grid =
-    fixedGridSize(context.sizePolicy) ??
-    gridExtent(context.panes, context.activeWindowId, {
-      cols: context.totalWidth,
-      rows: context.totalHeight,
+  const actualGrid = gridExtent(context.panes, context.activeWindowId, {
+    cols: context.totalWidth,
+    rows: context.totalHeight,
+  });
+  if (context.phoneLayout) {
+    const measured = context.measuredCell;
+    return fitGridCell({
+      measured,
+      policy: DEFAULT_SIZE_POLICY,
+      grid: actualGrid,
+      container: {
+        width: PHONE_COLS * measured.charWidth,
+        height: PHONE_ROWS * measured.charHeight,
+      },
+      fontPx: measured.gridFontSize ?? context.baseFontSize,
     });
+  }
   return fitGridCell({
     measured: context.measuredCell,
     policy: context.sizePolicy,
-    grid,
+    grid: fixedGridSize(context.sizePolicy) ?? actualGrid,
     container: { width: context.containerWidth, height: context.containerHeight },
     fontPx: context.baseFontSize,
   });

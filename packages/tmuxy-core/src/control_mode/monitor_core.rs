@@ -22,6 +22,7 @@ mod reads;
 mod replies;
 pub(crate) mod run_shell;
 mod sizing;
+mod viewport_lease;
 
 use super::parser::ControlModeEvent;
 use super::state::{Batch, ChangeType, Instant, Notice, SideEffect, StateAggregator};
@@ -135,6 +136,10 @@ pub struct MonitorCore<W> {
     next_reply_id: u64,
     /// In cells.
     client_size: Option<(u32, u32)>,
+    fixed_client_size: bool,
+    /// Running native terminals can watch the same windows as tmuxy. A
+    /// guest has no such clients and keeps its original sizing path.
+    native_sizes: Option<sizing::NativeSizes>,
     /// The size each window was last asked for, how many times running, and
     /// how many `list-panes` had been sent then (`sizing::needs_resize`).
     resize_attempts: HashMap<WindowId, ((u32, u32), u8, u64)>,
@@ -165,6 +170,8 @@ impl<W> MonitorCore<W> {
             link: None,
             next_reply_id: 0,
             client_size: None,
+            fixed_client_size: false,
+            native_sizes: None,
             resize_attempts: HashMap::new(),
             pane_lists_sent: 0,
             current_window_size: None,
@@ -189,6 +196,7 @@ impl<W> MonitorCore<W> {
     pub fn expect_session(&mut self, session: &str) {
         self.session = session.to_string();
         self.aggregator = StateAggregator::with_session_name(session);
+        self.aggregator.manual_window_setup = self.native_sizes.is_none();
         // The new aggregator counts answers from zero, and the lists in
         // flight carry the old one's token: none of them is counted.
         self.pane_lists_sent = 0;
@@ -199,7 +207,6 @@ impl<W> MonitorCore<W> {
     /// `Ended` is the last action a connection gets; a `%message` goes to the
     /// person and never touches the tree.
     pub fn step(&mut self, event: ControlModeEvent, now: Instant) -> Vec<Action<W>> {
-        self.last_event_at = now;
         if let ControlModeEvent::Exit { reason } = event {
             return vec![Action::Ended(reason)];
         }
@@ -207,6 +214,10 @@ impl<W> MonitorCore<W> {
         // a capture lands in the batch whose `list-panes` (M3) has just read
         // every pane's title, command and history size.
         let answer = matches!(event, ControlModeEvent::CommandResponse { .. });
+        if !answer {
+            // Periodic in-band reads should never starve the idle heartbeat.
+            self.last_event_at = now;
+        }
         let step = self.aggregator.step_at(event, now);
         let mut actions = Vec::with_capacity(step.effects.len() + 1);
         for effect in step.effects {
@@ -225,14 +236,14 @@ impl<W> MonitorCore<W> {
                 }
                 SideEffect::Notify(notice) => actions.push(Action::Notify(notice)),
                 SideEffect::Reply { id, output, error } => {
-                    actions.extend(self.on_reply(id, output, error));
+                    actions.extend(self.on_reply(id, output, error, now));
                 }
             }
         }
         // After the step's own effects (M5): ahead of them, the sizing jumps
         // this step's emission, and the window payload that carries
         // @tmuxy-window-type gets dropped.
-        if let Some(sizing) = self.size_windows() {
+        if let Some(sizing) = self.size_windows(now) {
             actions.push(sizing);
         }
         actions.extend(self.flush_reads(now));
@@ -274,6 +285,9 @@ impl<W> MonitorCore<W> {
             }
         }
         actions.extend(self.expire_replies(now));
+        if let Some(lines) = self.poll_native_sizes(now) {
+            actions.push(Action::Send(lines));
+        }
         actions.extend(self.flush_reads(now));
         actions
     }
@@ -290,6 +304,7 @@ impl<W> MonitorCore<W> {
             self.metadata_sync_at,
             self.aggregator.settling_deadline(),
             self.aggregator.status_deadline(),
+            self.native_sizes.as_ref().and_then(|sizes| sizes.next_poll),
             reply_deadline,
         ]
         .into_iter()
@@ -301,8 +316,24 @@ impl<W> MonitorCore<W> {
     /// The viewport the client shows, in cells: every window is sized to it
     /// (a sidebar to its own column) as soon as it is known.
     pub fn set_client_size(&mut self, cols: u32, rows: u32) -> Vec<Action<W>> {
+        self.set_viewport(cols, rows, false, self.last_event_at)
+    }
+
+    pub(crate) fn set_viewport(
+        &mut self,
+        cols: u32,
+        rows: u32,
+        fixed: bool,
+        now: Instant,
+    ) -> Vec<Action<W>> {
         self.client_size = Some((cols, rows));
+        self.fixed_client_size = fixed;
         if self.aggregator.window_ids().is_empty() {
+            if self.native_sizes.is_some() {
+                // The first window list names the target; the client list
+                // tells us whether a native terminal is already viewing it.
+                return Vec::new();
+            }
             // Before the window list arrives, the current window is sized so
             // the visible pane is right at once, unless it was just asked for
             // this grid: the attach sizes it, and a `resizew` costs tmux a
@@ -313,7 +344,7 @@ impl<W> MonitorCore<W> {
             self.current_window_size = Some((cols, rows));
             return vec![Action::Send(vec![format!("resizew -x {cols} -y {rows}")])];
         }
-        self.size_windows().into_iter().collect()
+        self.size_windows(now).into_iter().collect()
     }
 
     /// What the host's link has read so far (`LinkReads`).

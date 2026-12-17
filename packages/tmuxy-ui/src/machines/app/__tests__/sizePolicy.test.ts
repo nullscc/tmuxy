@@ -76,13 +76,13 @@ describe('@tmuxy-size', () => {
     expect(ctx.measuredCell).toEqual(measuredCell);
   });
 
-  it('smallest asks for what the container holds and draws the measured cell', () => {
+  it('smallest asks for what the container holds and fits an oversized shared grid', () => {
     const actor = client({ mode: 'smallest' });
     let ctx = sendAndGetContext(actor, { type: 'TOGGLE_SIDEBAR', side: 'right' });
     expect(ctx.targetCols).toBe(72);
     ctx = sendAndGetContext(actor, { type: 'SET_CONTAINER_SIZE', width: 720, height: 480 });
-    expect(ctx.charWidth).toBe(10);
-    expect(ctx.gridFontSize).toBeNull();
+    expect(ctx.charWidth).toBeCloseTo(7.2);
+    expect(ctx.gridFontSize).not.toBeNull();
   });
 
   it('a largest grid wider than this client is drawn in a cell that fits it', () => {
@@ -90,5 +90,29 @@ describe('@tmuxy-size', () => {
     const ctx = sendAndGetContext(actor, { type: 'REFIT_GRID' });
     expect(ctx.charWidth).toBe(5);
     expect(ctx.targetCols).toBe(100);
+  });
+
+  it('fits a wide shared grid on a phone without changing the requested grid', () => {
+    const actor = client({ mode: 'smallest' }, { cols: 160, rows: 47 });
+    sendAndGetContext(actor, { type: 'SET_PHONE_LAYOUT', phone: true, landscape: false });
+    sendAndGetContext(actor, {
+      type: 'SET_CHAR_SIZE',
+      charWidth: 5,
+      charHeight: 12,
+      cellGap: 0,
+      gridFontSize: 7.5,
+    });
+    let ctx = sendAndGetContext(actor, { type: 'SET_TARGET_SIZE', cols: 80, rows: 24 });
+    expect([ctx.targetCols, ctx.targetRows]).toEqual([80, 24]);
+    expect(160 * ctx.charWidth).toBeLessThanOrEqual(400);
+    expect(47 * ctx.charHeight).toBeLessThanOrEqual(288);
+    expect(ctx.gridFontSize).toBeCloseTo(3.7);
+
+    // The phone measures the fitted pane again. Fitting must keep using its
+    // nominal cell budget so the resulting pane height cannot feed back.
+    ctx = sendAndGetContext(actor, { type: 'SET_CONTAINER_SIZE', width: 400, height: 282 });
+    expect(ctx.charWidth).toBeCloseTo(2.5);
+    expect(ctx.charHeight).toBe(6);
+    expect([ctx.targetCols, ctx.targetRows]).toEqual([80, 24]);
   });
 });

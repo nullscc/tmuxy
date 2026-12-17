@@ -321,7 +321,7 @@ impl StateAggregator {
             if let Some(top) = now.border_top().filter(|_| before != Some(now)) {
                 border_rows.push((id.clone(), top));
             }
-            cmds.extend(window_setup(id, before, now));
+            cmds.extend(window_setup(id, before, now, self.manual_window_setup));
         }
         for (id, top) in border_rows {
             self.border_row_set(&id, top);
@@ -397,7 +397,12 @@ impl WindowSetup {
 /// without a target reaches only the current window, and a global one
 /// (`-g`) would reach every session on the server and is what
 /// docs/TMUX-CONFIG.md records crashing tmux 3.5a under control mode.
-fn window_setup(id: &WindowId, before: Option<WindowSetup>, now: WindowSetup) -> Vec<String> {
+fn window_setup(
+    id: &WindowId,
+    before: Option<WindowSetup>,
+    now: WindowSetup,
+    manual_window_setup: bool,
+) -> Vec<String> {
     let mut cmds = Vec::new();
     if before.is_none() {
         // tmuxy sizes every window itself (`MonitorCore::set_client_size`). Under
@@ -405,8 +410,13 @@ fn window_setup(id: &WindowId, before: Option<WindowSetup>, now: WindowSetup) ->
         // latest attached client and undoes the `resizew`: the control-mode
         // PTY is 200x50, which is exactly the grid a phone-width client was
         // left stuck with.
-        cmds.push(format!("set-option -w -t {id} window-size manual"));
-        cmds.push(format!("set-option -w -t {id} aggressive-resize off"));
+        // A native-aware monitor switches to manual through `resizew`,
+        // which sets the new size atomically. Setting manual alone would
+        // bring back tmux's previous manual size before that decision.
+        if manual_window_setup {
+            cmds.push(format!("set-option -w -t {id} window-size manual"));
+            cmds.push(format!("set-option -w -t {id} aggressive-resize off"));
+        }
         // A program may name its pane (OSC 0/2), which is how a pane header
         // shows what runs in it.
         cmds.push(format!("set-option -w -t {id} allow-rename on"));

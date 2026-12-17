@@ -17,6 +17,7 @@ import {
   buildGroupsFromPanes,
   buildFloatPanesFromWindows,
   closeScrollViewsIn,
+  fittedGridCell,
   keepIfSame,
   keepLivePanes,
 } from '../../helpers';
@@ -245,10 +246,22 @@ export const layoutModelUpdateActions = {
         : null;
     const effectiveActivePaneId = transformed.activePaneId ?? heldActivePaneId;
 
+    const grid = gridExtent(transformed.panes, transformed.activeWindowId, {
+      cols: transformed.totalWidth,
+      rows: transformed.totalHeight,
+    });
+    const before = gridExtent(context.panes, context.activeWindowId, {
+      cols: context.totalWidth,
+      rows: context.totalHeight,
+    });
+    const gridChanged = before.cols !== grid.cols || before.rows !== grid.rows;
     enqueue(
       // cross-cutting: the store's snapshot is mirrored into every slice that derives from it.
       assign(({ context: ctx }) => ({
         ...transformed,
+        // Fit before announcing the cell in this transition, so the first
+        // oversized snapshot publishes only the cell it will draw.
+        ...(gridChanged ? fittedGridCell({ ...ctx, ...transformed }) : {}),
         activePaneId: effectiveActivePaneId,
         paneGroups,
         floatPanes,
@@ -293,20 +306,6 @@ export const layoutModelUpdateActions = {
       enqueue(sendTo('tmux', { type: 'FETCH_ACTIVITY' as const }));
     }
 
-    const grid = gridExtent(transformed.panes, transformed.activeWindowId, {
-      cols: transformed.totalWidth,
-      rows: transformed.totalHeight,
-    });
-    // A window sized for another client is drawn in a cell fitted to it.
-    if (context.sizePolicy.mode !== 'smallest') {
-      const before = gridExtent(context.panes, context.activeWindowId, {
-        cols: context.totalWidth,
-        rows: context.totalHeight,
-      });
-      if (before.cols !== grid.cols || before.rows !== grid.rows) {
-        enqueue.raise({ type: 'REFIT_GRID' as const });
-      }
-    }
     syncClientSize(
       { ...context, ...transformed, connected: true },
       enqueue,

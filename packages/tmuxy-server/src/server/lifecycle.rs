@@ -8,7 +8,7 @@ use tracing::{error, warn};
 use super::delivery;
 use super::pidfile::*;
 use crate::dev;
-use crate::state::{build_response, AppState};
+use crate::state::{build_response, AppState, SessionConnections};
 
 #[derive(Embed)]
 #[folder = "../tmuxy-ui/dist/"]
@@ -367,12 +367,21 @@ pub(super) async fn shutdown_signal(state: Arc<AppState>, vite: Option<dev::Vite
     // Before anything is torn down.
     tmuxy_core::host::save_final_snapshots(&*state).await;
 
-    state.shutdown.cancel();
-    let mut join_set = state.join_set.lock().await;
-    let mut drained = 0usize;
+    // Close admission under the same lock used to add a monitor. Any idle
+    // guard that already removed its monitor is itself a tracked task.
+    let sessions = {
+        let mut sessions = state.sessions.write().await;
+        state.shutdown.cancel();
+        std::mem::take(&mut *sessions)
+    };
+    let mut join_set = std::mem::take(&mut *state.join_set.lock().await);
+    let monitors = futures_util::future::join_all(
+        sessions.into_values().map(SessionConnections::stop_monitor),
+    );
+    let mut drained = 0;
     // Bounded: a task that misses the cancellation must not keep the process
     // alive. Whatever is left is abandoned when the runtime goes down.
-    let drain = async {
+    let tasks = async {
         while let Some(res) = join_set.join_next().await {
             if let Err(e) = res {
                 tracing::warn!(error = %e, "joined task exited with error");
@@ -380,6 +389,7 @@ pub(super) async fn shutdown_signal(state: Arc<AppState>, vite: Option<dev::Vite
             drained += 1;
         }
     };
+    let drain = async { tokio::join!(monitors, tasks) };
     if tokio::time::timeout(SHUTDOWN_DRAIN_TIMEOUT, drain)
         .await
         .is_err()

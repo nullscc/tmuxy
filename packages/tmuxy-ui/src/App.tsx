@@ -31,6 +31,7 @@ import {
   selectPhoneBottomView,
 } from './machines/selectors/layout';
 import { PHONE_DOCK_VIEW } from './domain/ui/phoneAreas';
+import { gridExtent } from './domain/paneGeometry';
 import {
   selectError,
   selectFatalError,
@@ -69,7 +70,6 @@ import { PhoneTabStrip } from './components/phone/PhoneTabStrip';
 
 /** The phone layout's geometry, for styles/phone.css. */
 const PHONE_GRID_STYLE = {
-  '--phone-rows': PHONE_ROWS,
   '--phone-container-padding': `${PHONE_CONTAINER_PADDING}px`,
   '--phone-status-row': `${PHONE_STATUS_HEIGHT}px`,
   '--phone-landscape-keys': `${PHONE_LANDSCAPE_KEYS}px`,
@@ -103,7 +103,13 @@ function App({ renderTabline }: { renderTabline?: RenderTabline } = {}) {
   const phone = useAppSelector(selectPhoneLayout);
   const landscape = useAppSelector(selectPhoneLandscape);
   const gridType = useAppSelector(selectGridType);
-  const charWidth = useAppSelector((ctx) => ctx.charWidth);
+  const measuredCharWidth = useAppSelector((ctx) => ctx.measuredCell.charWidth);
+  const measuredFontSize = useAppSelector((ctx) => ctx.measuredCell.gridFontSize);
+  const phoneGridRows = useAppSelector((ctx) =>
+    ctx.phoneLayout
+      ? gridExtent(ctx.panes, ctx.activeWindowId, { cols: PHONE_COLS, rows: PHONE_ROWS }).rows
+      : PHONE_ROWS,
+  );
   const cursorKey = useAppSelector((ctx) => {
     const pane = ctx.panes.find((p) => p.tmuxId === ctx.activePaneId);
     return pane ? `${pane.tmuxId} ${pane.y} ${pane.cursorY} ${pane.inMode}` : '';
@@ -227,8 +233,14 @@ function App({ renderTabline }: { renderTabline?: RenderTabline } = {}) {
       style={
         {
           ...gridTypeStyle(gridType),
+          '--phone-rows': phoneGridRows,
           '--phone-zoom': phoneZoom,
-          ...(landscape ? { width: PHONE_COLS * charWidth + 2 * PHONE_CONTAINER_PADDING } : {}),
+          ...(measuredFontSize !== null
+            ? { '--tmuxy-small-font-size': `${0.8 * measuredFontSize}px` }
+            : {}),
+          ...(landscape
+            ? { width: PHONE_COLS * measuredCharWidth + 2 * PHONE_CONTAINER_PADDING }
+            : {}),
         } as CSSProperties
       }
     >

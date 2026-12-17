@@ -52,9 +52,9 @@ impl<C: ControlLink> TmuxMonitor<C> {
     ) -> bool {
         trace!(?cmd, "received monitor command");
         match cmd {
-            Some(MonitorCommand::ResizeWindow { cols, rows }) => {
-                debug!(cols, rows, "processing ResizeWindow");
-                let actions = self.core.set_client_size(cols, rows);
+            Some(MonitorCommand::ResizeWindow { cols, rows, fixed }) => {
+                debug!(cols, rows, fixed, "processing ResizeWindow");
+                let actions = self.core.set_viewport(cols, rows, fixed, Instant::now());
                 self.dispatch(emitter, rs, actions).await
             }
             Some(MonitorCommand::RunCommand { command }) => {
@@ -71,6 +71,13 @@ impl<C: ControlLink> TmuxMonitor<C> {
             }
             Some(MonitorCommand::Shutdown) => {
                 info!("received shutdown command, gracefully closing");
+                if let Err(error) = self
+                    .connection
+                    .send_commands(&self.core.return_owned_viewports())
+                    .await
+                {
+                    warn!(%error, "could not return window sizing policies before disconnect");
+                }
                 self.connection.graceful_close().await;
                 false
             }

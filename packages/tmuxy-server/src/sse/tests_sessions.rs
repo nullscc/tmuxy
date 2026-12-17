@@ -14,7 +14,7 @@ pub(super) async fn session_with_fake_monitor(
     let seen = Arc::clone(&resizes);
     tokio::spawn(async move {
         while let Some(cmd) = rx.recv().await {
-            if let MonitorCommand::ResizeWindow { cols, rows } = cmd {
+            if let MonitorCommand::ResizeWindow { cols, rows, .. } = cmd {
                 seen.lock().await.push((cols, rows));
             }
         }
@@ -117,7 +117,7 @@ async fn session_with_resizing_monitor(state: &Arc<AppState>, session: &str) {
     tokio::spawn(async move {
         while let Some(cmd) = rx.recv().await {
             match cmd {
-                MonitorCommand::ResizeWindow { cols, rows } => {
+                MonitorCommand::ResizeWindow { cols, rows, .. } => {
                     let late = Arc::clone(&size);
                     tokio::spawn(async move {
                         tokio::time::sleep(Duration::from_millis(120)).await;

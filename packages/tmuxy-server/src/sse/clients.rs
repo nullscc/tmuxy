@@ -40,6 +40,9 @@ pub(super) async fn ensure_session(
 ) -> Result<(), SessionRejection> {
     let _guard = state.session_create_lock.lock().await;
 
+    if state.shutdown.is_cancelled() {
+        return Err(SessionRejection::Stopping);
+    }
     if state
         .sessions
         .read()
@@ -72,6 +75,9 @@ pub(super) async fn ensure_session(
 
     let needs_idle_guard = {
         let mut sessions = state.sessions.write().await;
+        if state.shutdown.is_cancelled() {
+            return Err(SessionRejection::Stopping);
+        }
         let conns = sessions
             .entry(session.to_string())
             .or_insert_with(|| SessionConnections::new(session, state));
@@ -198,7 +204,7 @@ pub(super) async fn cleanup_connection(state: &Arc<AppState>, session: &str, con
     }
 }
 
-const MONITOR_STOP_TIMEOUT: Duration = Duration::from_secs(2);
+const MONITOR_STOP_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// A client that registers during the wait retires the guard
 /// (`SessionConnections::register`): the guard scheduled when that client
@@ -256,19 +262,10 @@ pub(super) async fn schedule_idle_monitor_cleanup(
                 break sessions.remove(&session);
             };
 
-            let Some(conns) = stopped else { return };
-            let Some(handle) = conns.monitor_handle else {
-                return;
-            };
-            if handle.is_finished() {
-                debug!("monitor task already finished (session was killed)");
-                return;
-            }
-            info!("sending graceful shutdown to monitor");
-            conns.runtime.shut_down_connection().await;
-            match tokio::time::timeout(MONITOR_STOP_TIMEOUT, handle).await {
-                Ok(_) => debug!("monitor task finished gracefully"),
-                Err(_) => warn!("monitor task still running after graceful shutdown (not aborting)"),
+            if let Some(conns) = stopped {
+                if tokio::time::timeout(MONITOR_STOP_TIMEOUT, conns.stop_monitor()).await.is_err() {
+                    warn!(%session, "monitor task still running after graceful shutdown");
+                }
             }
         })
         .await;

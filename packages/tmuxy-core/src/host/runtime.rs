@@ -61,7 +61,7 @@ struct Sizes {
     /// for twice — which stops a feedback loop between clients of different
     /// sizes. Cleared when the connection ends: the next attach starts at the
     /// control-mode PTY's size.
-    sent: Option<(u32, u32)>,
+    sent: Option<((u32, u32), bool)>,
 }
 
 impl Sizes {
@@ -227,7 +227,7 @@ impl SessionRuntime {
     /// The size last delivered to tmux, which a client's first state waits
     /// to agree with (`initial_state_for_size`).
     pub fn sent_size(&self) -> Option<(u32, u32)> {
-        self.lock_sizes().sent
+        self.lock_sizes().sent.map(|(size, _)| size)
     }
 
     /// A client's viewport. A size smaller than the floor is taken at the
@@ -307,9 +307,12 @@ impl SessionRuntime {
     /// again, or the client's size never arrives and the window stays at the
     /// control-mode PTY's 200x50 while the client draws 41 columns.
     async fn apply_size(&self) {
-        let Some(size) = ({
+        let Some((size, fixed)) = ({
             let sizes = self.lock_sizes();
-            sizes.size().filter(|size| sizes.sent != Some(*size))
+            sizes
+                .size()
+                .map(|size| (size, matches!(sizes.policy, SizePolicy::Fixed { .. })))
+                .filter(|sizing| sizes.sent != Some(*sizing))
         }) else {
             return;
         };
@@ -318,8 +321,11 @@ impl SessionRuntime {
             return;
         };
         let (cols, rows) = size;
-        match tx.send(MonitorCommand::ResizeWindow { cols, rows }).await {
-            Ok(()) => self.lock_sizes().sent = Some(size),
+        match tx
+            .send(MonitorCommand::ResizeWindow { cols, rows, fixed })
+            .await
+        {
+            Ok(()) => self.lock_sizes().sent = Some((size, fixed)),
             Err(e) => {
                 tracing::warn!(session = %self.session(), error = %e, "monitor channel closed, resize not sent")
             }

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { parseSessions } from '../../../../machines/actors/serversActor';
 import { createInitialContext } from '../../../../machines/app/context';
 import type { AppMachineContext } from '../../../../machines/types/context';
 import { sessionSwitcherSpec } from '../sessionSwitcher';
@@ -17,6 +18,35 @@ const find = (spec: MenuSpec, id: string): MenuNode | undefined =>
   spec.find((node) => 'id' in node && node.id === id);
 
 describe('the session switcher', () => {
+  it('switches to a running session whose only window is a sidebar, even when it has a snapshot', () => {
+    const sessions = parseSessions(
+      ['main\t@0\t0\tshell\t', 'work\t@1\t1\t__sidebar-right\tsidebar-right'].join('\n'),
+      'work\t@1\t%1\tbash\t1',
+    );
+    const spec = sessionSwitcherSpec(
+      ctx({
+        sessionName: 'main',
+        sessions,
+        restorableSessions: [
+          { name: 'work', savedAt: 123 },
+          { name: 'old', savedAt: 123 },
+        ],
+      }),
+      WEB,
+    );
+
+    expect(itemIds(spec)).toEqual(['session:main', 'session:work', 'restore:old']);
+    expect(find(spec, 'session:work')).toMatchObject({
+      label: '○ work',
+      action: { kind: 'event', event: { type: 'SWITCH_SESSION', sessionName: 'work' } },
+    });
+    expect(sessions.find(({ sessionName }) => sessionName === 'work')).toEqual({
+      sessionName: 'work',
+      windows: [],
+      panes: [],
+    });
+  });
+
   it('lists sessions with the current one marked, restorable ones, servers on the desktop', () => {
     const c = ctx({
       sessionName: 'main',

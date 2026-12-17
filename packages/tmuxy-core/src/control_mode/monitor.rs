@@ -16,8 +16,9 @@ use tracing::{debug, info, instrument, trace, warn};
 
 #[derive(Debug)]
 pub enum MonitorCommand {
-    /// Resize all windows in the session to the given dimensions
-    ResizeWindow { cols: u32, rows: u32 },
+    /// Size the session from the viewport. An explicitly fixed size takes
+    /// precedence over any native terminal viewing a window.
+    ResizeWindow { cols: u32, rows: u32, fixed: bool },
     /// Run an arbitrary tmux command through control mode, fire-and-forget.
     /// The command's own `%begin/%end` block is not attributed to anyone.
     RunCommand { command: String },
@@ -212,7 +213,9 @@ impl TmuxMonitor<ControlModeConnection> {
         };
 
         let (command_tx, command_rx) = mpsc::channel(32);
-        Ok((Self::over(connection, config, command_rx), command_tx))
+        let mut monitor = Self::over(connection, config, command_rx);
+        monitor.core.watch_native_sizes(Instant::now());
+        Ok((monitor, command_tx))
     }
 }
 

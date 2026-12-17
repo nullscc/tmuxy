@@ -25,17 +25,23 @@ function client(width: number, height: number, overrides: Partial<AppMachineCont
   const actor = mountState(
     { on },
     { ...viewportActions, ...layoutModelUpdateActions },
-    { connected: true, charWidth: width, charHeight: height, ...overrides },
+    { connected: true, ...overrides },
     { extraActors: { tmux: tmux.logic } },
   );
+  sendAndGetContext(actor, {
+    type: 'SET_CHAR_SIZE',
+    charWidth: width,
+    charHeight: height,
+    cellGap: 0,
+  });
   const announced = () =>
     tmux.ops().flatMap((op) => (op._tag === 'AnnounceCellSize' ? [op.size] : []));
   /** tmux's state reaches the client, with the option as it stands. */
-  const update = (cellPx: string) =>
+  const update = (cellPx: string, grid = { width: 80, height: 24 }) =>
     sendAndGetContext(
       actor,
       modelUpdate(
-        [modelPane(pid('%1'), wid('@1'))],
+        [modelPane(pid('%1'), wid('@1'), grid)],
         [modelWindow(wid('@1'), 0)],
         {
           paneId: pid('%1'),
@@ -110,5 +116,17 @@ describe('announcing the cell size', () => {
       cellGap: 0,
     });
     expect(offline.announced()).toEqual([]);
+  });
+
+  it('announces only the fitted cell when the first shared grid is oversized', () => {
+    const viewer = client(9, 24);
+    sendAndGetContext(viewer.actor, { type: 'SET_CONTAINER_SIZE', width: 720, height: 576 });
+    const wide = { width: 160, height: 47 };
+    viewer.update('', wide);
+    viewer.update('10x26', wide);
+    expect(viewer.announced()).toEqual(['4.5x12']);
+
+    viewer.update('10x26');
+    expect(viewer.announced()).toEqual(['4.5x12', '9x24']);
   });
 });

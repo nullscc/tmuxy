@@ -16,8 +16,11 @@ function fit(
 }
 
 describe('fitGridCell', () => {
-  it('draws the measured cell under smallest, whatever the grid', () => {
-    expect(fit({ mode: 'smallest' }, { cols: 300, rows: 90 }, 900, 480)).toBe(measured);
+  it('fits an oversized grid under smallest and keeps a grid that still fits', () => {
+    const cell = fit({ mode: 'smallest' }, { cols: 300, rows: 90 }, 900, 480);
+    expect(300 * cell.charWidth).toBeLessThanOrEqual(900);
+    expect(90 * cell.charHeight).toBeLessThanOrEqual(480);
+    expect(fit({ mode: 'smallest' }, { cols: 100, rows: 20 }, 900, 480)).toBe(measured);
   });
 
   it('stretches a fixed grid to fill a container bigger than it', () => {

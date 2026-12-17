@@ -238,6 +238,17 @@ impl SessionConnections {
             .is_some_and(|h| !h.is_finished())
     }
 
+    /// Shutdown gives the monitor time to return the window options it owns
+    /// before detaching. Joining its task waits for those commands to run.
+    pub async fn stop_monitor(self) {
+        if let Some(handle) = self.monitor_handle {
+            self.runtime.shut_down_connection().await;
+            if let Err(error) = handle.await {
+                tracing::warn!(session = %self.runtime.session(), %error, "monitor task exited with error");
+            }
+        }
+    }
+
     pub fn agent_hold_remaining(&self, now: tokio::time::Instant) -> Option<std::time::Duration> {
         self.agent_hold_until
             .filter(|until| *until > now)
@@ -395,7 +406,10 @@ impl AppState {
     where
         F: std::future::Future<Output = ()> + Send + 'static,
     {
-        self.join_set.lock().await.spawn(fut);
+        let mut tasks = self.join_set.lock().await;
+        if !self.shutdown.is_cancelled() {
+            tasks.spawn(fut);
+        }
     }
 }
 
