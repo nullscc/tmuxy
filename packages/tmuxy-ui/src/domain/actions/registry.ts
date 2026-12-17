@@ -413,6 +413,12 @@ export const CORE_ACTIONS = {
     scope: 'none',
     menu: 'phone-use-desktop-width',
   },
+  'core.phone.zoom.toggle': {
+    title: 'Zoom terminal (2×)',
+    icon: 'text-bigger',
+    scope: 'none',
+    menu: 'phone-toggle-zoom',
+  },
   'core.cursor-blink.toggle': {
     title: 'Blinking Cursor',
     scope: 'none',

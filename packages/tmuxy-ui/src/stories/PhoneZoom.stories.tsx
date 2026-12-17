@@ -10,7 +10,7 @@ import { TmuxyApp } from '../lib';
 import { FixtureApp, FixtureProvider } from './FixtureHarness';
 import { asFixture } from './fixtures/FixtureAdapter';
 import phoneTwoTabs from './fixtures/gen/phone-two-tabs.json';
-import { box, ctx, doubleTapTerminal, phoneGridSettled } from './phoneStoryHelpers';
+import { box, ctx, phoneGridSettled, toggleTerminalZoom } from './phoneStoryHelpers';
 import { mockKeyboard } from './keyboardMock';
 import { PHONE_STATUS_HEIGHT } from '../infra/dom/phoneLayout';
 
@@ -60,7 +60,7 @@ export const ZoomShowsEveryRow: Story = {
       story: { inline: false, iframeHeight: 844 },
       description: {
         story:
-          'A double tap zooms the terminal to twice its size, its status line with it. With the keyboard away, every row is on screen at once and the view scrolls sideways only; the key row stays under it. A keyboard coming up cuts the terminal short and it scrolls to keep the cursor’s row in view above the keyboard.',
+          'The phone menu zooms the terminal to twice its size, its status line with it. With the keyboard away, every row is on screen at once and the view scrolls sideways only; the key row stays under it. A keyboard coming up cuts the terminal short and it scrolls to keep the cursor’s row in view above the keyboard.',
       },
     },
   },
@@ -74,7 +74,7 @@ export const ZoomShowsEveryRow: Story = {
     );
     await phoneGridSettled(canvasElement);
     const before = box(canvasElement.querySelector('.phone-pty .pane-container'));
-    doubleTapTerminal(canvasElement);
+    await toggleTerminalZoom(canvasElement);
 
     await waitFor(() => {
       expect(canvasElement.querySelector('.phone-pty.is-zoomed')).not.toBeNull();
@@ -120,8 +120,7 @@ export const ZoomShowsEveryRow: Story = {
       putAway();
     }
 
-    // A double tap again restores the grid's own size.
-    doubleTapTerminal(canvasElement);
+    await toggleTerminalZoom(canvasElement);
     await waitFor(() => {
       expect(canvasElement.querySelector('.phone-pty.is-zoomed')).toBeNull();
       expect(box(canvasElement.querySelector('.phone-pty .pane-container')).height).toBeCloseTo(
@@ -143,7 +142,7 @@ export const ZoomSidewaysWithTheKeyboard: Story = {
       story: { inline: false, iframeHeight: 390 },
       description: {
         story:
-          'Held sideways and zoomed, the doubled terminal is taller than the screen, so it scrolls up and down as well as sideways; the tree and the side pane keep their columns beside it and the keys their row. A keyboard coming up cuts it shorter still, and it scrolls to keep the cursor’s row in view.',
+          'Held sideways and zoomed from the phone menu, the doubled terminal is taller than the screen, so it scrolls up and down as well as sideways; the tree and the side pane keep their columns beside it and the keys their row. A keyboard coming up cuts it shorter still, and it scrolls to keep the cursor’s row in view.',
       },
     },
   },
@@ -156,7 +155,7 @@ export const ZoomSidewaysWithTheKeyboard: Story = {
       { timeout: 8000 },
     );
     await phoneGridSettled(canvasElement);
-    doubleTapTerminal(canvasElement);
+    await toggleTerminalZoom(canvasElement);
     await waitFor(() => expect(canvasElement.querySelector('.phone-pty.is-zoomed')).not.toBeNull());
     const term = canvasElement.querySelector('.phone-pty') as HTMLElement;
     const viewport = canvasElement.querySelector('.phone-zoom-viewport') as HTMLElement;

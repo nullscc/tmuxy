@@ -1,5 +1,5 @@
 /**
- * One finger on the phone's terminal (components/terminal/usePaneTouch.ts): a double tap
+ * One finger on the phone's terminal (components/terminal/usePaneTouch.ts): the menu
  * zooms the grid in the browser and a finger pans it; a hold selects the word
  * under it, with Copy and Cancel over the pane; a sideways swipe switches
  * tabs, zoomed too once the view has no more to pan that way. The layout itself is tests/12-touch.test.js.
@@ -15,7 +15,7 @@ const {
   swipeSideways,
   hold,
   keyRowCentre,
-  doubleTapTerminal,
+  tapMenuZoom,
   boxOf,
   waitForPhoneGrid,
 } = require('./helpers/phone');
@@ -33,7 +33,7 @@ describeE2E(
   'Phone width (390px) with a touchscreen: zoom, hold and swipe',
   { context: phoneContext(PHONE) },
   (ctx) => {
-    test('a double tap zooms the terminal and a finger pans it; a hold selects a word and Copy takes it; a sideways swipe switches tabs', async () => {
+    test('the zoom menu enlarges without resizing tmux; a finger pans, selects a word, and switches tabs', async () => {
       await ctx.setupPage();
       await ctx.context.grantPermissions(['clipboard-read', 'clipboard-write']);
       await waitForPhoneGrid(ctx.page);
@@ -54,11 +54,11 @@ describeE2E(
       await waitForTerminalText(ctx.page, 'HOLD_WORD_TARGET', 20000, { notOnLineWith: 'echo' });
       await ctx.page.touchscreen.tap(keyboardKey.x, keyboardKey.y);
 
-      // 1. A double tap zooms the grid in the browser — twice its size, in a
-      //    viewport that scrolls — around the point tapped; tmux is told nothing.
+      // 1. The menu enlarges the picture to twice its size without resizing tmux.
       const gridBefore = await boxOf(ctx.page, '.phone-pty .pane-container');
-      await ctx.page.touchscreen.tap(centre.x, centre.y);
-      await ctx.page.touchscreen.tap(centre.x + 2, centre.y + 2);
+      const tab = await ctx.page.evaluate(() => window.app.view().activeTabId);
+      const before = tmuxWindow(tab);
+      await tapMenuZoom(ctx.page);
       const measureZoom = () =>
         ctx.page.evaluate(() => {
           const v = document.querySelector('.phone-zoom-viewport');
@@ -71,9 +71,7 @@ describeE2E(
             gridWidth: grid.width,
           };
         });
-      // Tapped in the middle, the view is scrolled to the middle. The scroll
-      // lands a frame after the grid grows, so it is part of what the wait waits
-      // for: read straight after the growth, it was still 0 on a loaded run.
+      // Zoom centers the view; wait for the scroll as well as the growth.
       let zoom = null;
       await waitForCondition(
         ctx.page,
@@ -82,12 +80,11 @@ describeE2E(
           return zoom.zoomed && zoom.scrollWidth > zoom.clientWidth + 10 && zoom.scrollLeft > 50;
         },
         5000,
-        () =>
-          `the double tap to zoom, scrolled to the point tapped (last: ${JSON.stringify(zoom)})`,
+        () => `the menu to zoom the picture around its center (last: ${JSON.stringify(zoom)})`,
       );
       expect(zoom.gridWidth).toBeCloseTo(gridBefore.width * 2, 0);
-      const tab = await ctx.page.evaluate(() => window.app.view().activeTabId);
-      expect(tmuxWindow(tab).width).toBe(80);
+      const after = tmuxWindow(tab);
+      expect([after.width, after.height]).toEqual([before.width, before.height]);
       // A finger pans it.
       const scrollLeftBefore = zoom.scrollLeft;
       await swipeSideways(ctx.page, centre.y, 300, 100);
@@ -97,26 +94,13 @@ describeE2E(
         5000,
         'the finger to pan the zoomed grid',
       );
-      // A second double tap puts it back — once the pan has come to rest: a tap
-      // while the view still flings only stops it, as on any phone.
-      let settled = null;
-      await waitForCondition(
-        ctx.page,
-        async () => {
-          const now = (await measureZoom()).scrollLeft;
-          const still = settled === now;
-          settled = now;
-          return still;
-        },
-        10000,
-        'the panned view to come to rest',
-      );
-      await doubleTapTerminal(ctx.page);
+      // The same menu item restores the fit.
+      await tapMenuZoom(ctx.page);
       await waitForCondition(
         ctx.page,
         async () => !(await measureZoom()).zoomed,
         5000,
-        'the second double tap to unzoom',
+        'the menu to restore the original view',
       );
       expect((await boxOf(ctx.page, '.phone-pty .pane-container')).width).toBeCloseTo(
         gridBefore.width,
@@ -215,7 +199,7 @@ describeE2E(
         10000,
         'the slide to come to rest',
       );
-      await doubleTapTerminal(ctx.page);
+      await tapMenuZoom(ctx.page);
       await waitForCondition(
         ctx.page,
         async () => {
@@ -223,7 +207,7 @@ describeE2E(
           return z.zoomed && z.scrollLeft > 20;
         },
         5000,
-        'the double tap to zoom, the view off its left end',
+        'the menu to zoom the view off its left end',
       );
       let left = null;
       for (let i = 0; i < 4 && left !== 0; i++) {

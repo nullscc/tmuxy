@@ -36,6 +36,7 @@ import { ScrollPositionIndicator } from './TerminalPaneScroll';
 import { usePaneNativeListeners, useTerminalPaneScroll } from './terminalPaneScrollHooks';
 import type { PaneId } from '../../domain/ids';
 import { dot, PANE_HEADER } from '../../infra/dom/terminalDom';
+import { isTauri } from '../../infra/platform';
 
 interface TerminalPaneProps {
   paneId: PaneId;
@@ -71,7 +72,7 @@ export function TerminalPane({ paneId, chrome = 'header', isActive, cellSize }: 
   const scrollRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const copyState = useCopyModeState(paneId);
-  const { forwardScrollToParent } = useAppConfig();
+  const { forwardScrollToParent, isDemo } = useAppConfig();
   // Held still while the browser has a selection on it, so new output cannot
   // slide other text under the highlight.
   const shown = useHeldWhileSelected(
@@ -153,6 +154,7 @@ export function TerminalPane({ paneId, chrome = 'header', isActive, cellSize }: 
     copyModeActive: copyState?.mode === 'copy',
     phoneLayout: phoneGestures,
     phoneZoomed: phoneGestures && phoneZoomed,
+    toggleWidthOnDoubleTap: phoneGestures && !isDemo && !isTauri(),
     dismissPhoneMenuOnTap,
     holdsKeyboard,
     tapRaisesKeyboard: phoneLayout && chrome === 'none',

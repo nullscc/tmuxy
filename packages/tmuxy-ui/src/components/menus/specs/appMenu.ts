@@ -89,26 +89,34 @@ export function appMenuSpec(
 
 const PHONE_WIDTH_ACTIONS = ['core.phone.viewport.claim', 'core.phone.viewport.release'] as const;
 
-/** The phone's app menu includes a way to hand off the live web window's width. */
+/** The phone's app menu groups real width controls with the local picture zoom. */
 export function phoneMenuSpec(
   ctx: AppMachineContext,
   env: MenuEnv,
   options: AppMenuOptions,
 ): AppMenuSpec {
   const base = appMenuSpec(ctx, env, options);
-  if (!ctx.phoneLayout || env.isDemo || env.isTauri) return base;
+  if (!ctx.phoneLayout) return base;
   const disabled =
     !ctx.connected ||
     ctx.activeWindowId === null ||
     ctx.phoneViewportPending !== null ||
     ctx.measuredCell.gridFontSize === null;
   return [
-    ...PHONE_WIDTH_ACTIONS.map((id) =>
-      actionItem(null, id, {
-        disabled: disabled || (id === 'core.phone.viewport.claim' && ctx.phoneScreenHeight <= 0),
-        testId: CORE_ACTIONS[id].menu,
-      }),
-    ),
+    ...(env.isDemo || env.isTauri
+      ? []
+      : PHONE_WIDTH_ACTIONS.map((id) =>
+          actionItem(null, id, {
+            disabled:
+              disabled || (id === 'core.phone.viewport.claim' && ctx.phoneScreenHeight <= 0),
+            testId: CORE_ACTIONS[id].menu,
+          }),
+        )),
+    actionItem(null, 'core.phone.zoom.toggle', {
+      label: ctx.phoneZoom > 1 ? 'Reset terminal zoom' : undefined,
+      disabled: ctx.phoneViewportPending !== null,
+      testId: CORE_ACTIONS['core.phone.zoom.toggle'].menu,
+    }),
     ...base,
   ];
 }

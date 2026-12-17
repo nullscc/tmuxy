@@ -1,29 +1,14 @@
 /**
- * Touch scrolling routes through the same three scroll modes as wheel events:
- *   1. Alternate screen (vim, less) → arrow keys
- *   2. Mouse tracking → SGR wheel events
- *   3. Normal shell → open the native-like scroll view, then proxy to its
- *      scroll container
+ * Touch scrolling follows the wheel's three paths: arrows on an alternate
+ * screen, SGR wheel events for mouse tracking, and scrollback for a shell.
  *
- * And, in the phone layout (infra/dom/phoneLayout.ts), what else one finger
- * means (components/phone/touchGesture.ts):
- * - A tap on a pane focuses it, and an open keyboard follows it; a tap on
- *   the pane that already has the keyboard puts the keyboard up or away, as
- *   the key row's ⌨ key does. The side pane under the keys
- *   (`tapRaisesKeyboard`) is the one pane of its view, so a tap on it brings
- *   the keyboard up for it whatever had it, or, already up for it, away.
- * - A double tap zooms the terminal in the browser, around the tap, and
- *   again puts it back. Zoomed, the finger pans the picture. Vertical travel
- *   past its edge scrolls the terminal; an open history view scrolls directly.
- *   A sideways slide begun at its outward edge still slides between tabs.
- * - A hold selects the word under the finger in copy mode, and dragging on
- *   extends the selection; the Copy and Cancel buttons over the pane
- *   (components/terminal/TouchSelectionBar) end it.
- * - A sideways slide pulls the next tab in, as the desktop's two-finger
- *   slide does (GESTURE_SWIPE, machines/gestures/gestureActor.ts).
+ * On a phone a tap focuses the pane; a second tap on the focused pane toggles
+ * its keyboard. A dock tap brings the keyboard up directly. A double tap on
+ * the web terminal switches widths. Menu zoom lets a finger pan; a sideways
+ * slide from its outward edge still switches tabs. Holding selects a word in
+ * copy mode, and dragging extends the selection.
  *
- * Two fingers are not the app's: a second finger ends whatever the first
- * began, and the pinch is the browser's zoom (`touch-action: pinch-zoom`).
+ * A second finger ends the app's gesture so the browser can pinch.
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
@@ -116,6 +101,7 @@ interface UsePaneTouchOptions {
   copyModeActive: boolean;
   phoneLayout: boolean;
   phoneZoomed: boolean;
+  toggleWidthOnDoubleTap?: boolean;
   /** A completed tap on a terminal outside the phone menu also dismisses the menu. */
   dismissPhoneMenuOnTap?: boolean;
   holdsKeyboard: boolean;
@@ -159,6 +145,7 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
     copyModeActive,
     phoneLayout,
     phoneZoomed,
+    toggleWidthOnDoubleTap = false,
     dismissPhoneMenuOnTap = false,
     holdsKeyboard,
     tapRaisesKeyboard = false,
@@ -456,7 +443,7 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
         lastTapRef.current = null;
         lastTapToggledRef.current = false;
         haptics.trigger(15);
-        send({ type: 'TOGGLE_PHONE_ZOOM', paneId, x: tap.x, y: tap.y });
+        if (toggleWidthOnDoubleTap) send({ type: 'PHONE_TOGGLE_VIEWPORT_OWNER', paneId });
         return;
       }
       lastTapRef.current = tap;
@@ -469,7 +456,15 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
       else if (tapRaisesKeyboard) raiseMobileKeyboard(paneId);
       else focusMobileInput(paneId);
     },
-    [send, paneId, phoneLayout, dismissPhoneMenuOnTap, holdsKeyboard, tapRaisesKeyboard],
+    [
+      send,
+      paneId,
+      phoneLayout,
+      dismissPhoneMenuOnTap,
+      holdsKeyboard,
+      tapRaisesKeyboard,
+      toggleWidthOnDoubleTap,
+    ],
   );
 
   const handleTouchEnd = useCallback(

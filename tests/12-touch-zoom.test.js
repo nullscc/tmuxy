@@ -1,7 +1,7 @@
 /**
  * The phone's zoom, finger only, with the keyboard up and down.
  *
- * Zoomed by a double tap, the terminal is drawn at twice its size.
+ * Zoomed from the menu, the terminal is drawn at twice its size.
  * Upright with the sheet closed, every row is on screen and the view scrolls
  * sideways only, with the key row under it. Held sideways, the
  * doubled grid is taller than the screen and scrolls both ways. Either way a
@@ -18,7 +18,7 @@ const {
   phoneContext,
   typeOnVirtualKeyboard,
   keyRowCentre,
-  doubleTapTerminal,
+  tapMenuZoom,
   pinch,
   swipe,
   boxOf,
@@ -56,13 +56,22 @@ const cursorInView = ({ cursor, term, keyboard }) =>
   cursor.bottom <= term.bottom + 0.5 &&
   cursor.bottom <= keyboard.top + 0.5;
 
-/** Double tap the terminal and wait for the zoom to be on (or off). */
+/** Use the menu and wait for the terminal's picture to grow or fit again. */
 async function toggleZoom(page, on) {
-  await doubleTapTerminal(page);
+  await tapMenuZoom(page);
   await waitForCondition(
     page,
     () =>
-      page.evaluate(() => !!document.querySelector('.phone-pty.is-zoomed')).then((z) => z === on),
+      page.evaluate((zoomed) => {
+        const viewport = document.querySelector('.phone-zoom-viewport');
+        const picture = viewport.querySelector('.phone-picture').getBoundingClientRect();
+        return (
+          viewport.clientWidth > 0 &&
+          (zoomed
+            ? picture.width > viewport.clientWidth * 1.5
+            : picture.width <= viewport.clientWidth + 1)
+        );
+      }, on),
     5000,
     `the zoom to turn ${on ? 'on' : 'off'}`,
   );
@@ -143,7 +152,7 @@ describeE2E(
       );
     }, 120000);
 
-    // The browser's own zoom, which the app's double tap is not: the page's
+    // The browser's own zoom, distinct from the app's menu: the page's
     // pinch. A touch the app claims (a preventDefault) is one the browser
     // cannot pinch with, so the page zoomed in and could not zoom back out.
     test("two fingers are the browser's pinch, in and back out, on the terminal and on the bottom view: the app claims none of it, and one finger still scrolls", async () => {

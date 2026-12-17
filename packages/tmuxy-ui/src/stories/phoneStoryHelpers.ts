@@ -28,6 +28,22 @@ export async function openPhonePanel(root: HTMLElement) {
   return panel;
 }
 
+/** Toggle the terminal picture's zoom from the menu, upright or sideways. */
+export async function toggleTerminalZoom(root: HTMLElement) {
+  const canvas = within(root);
+  const menu = canvas.getByTestId('phone-menu-toggle');
+  await userEvent.click(menu);
+  const item = await canvas.findByTestId('phone-toggle-zoom');
+  await waitFor(() => {
+    const { left, top, width, height } = box(item);
+    expect(width).toBeGreaterThan(0);
+    expect(height).toBeGreaterThan(0);
+    expect(item.contains(document.elementFromPoint(left + width / 2, top + height / 2))).toBe(true);
+  });
+  await userEvent.click(item);
+  await userEvent.click(menu);
+}
+
 /** One finger on `el`: a touch sequence, as the browser would dispatch it. */
 export function touch(
   el: Element,
@@ -46,19 +62,6 @@ export function touch(
       targetTouches: touches,
     }),
   );
-}
-
-export function tapAt(el: Element, x: number, y: number) {
-  touch(el, 'touchstart', x, y);
-  touch(el, 'touchend', x, y);
-}
-
-/** A double tap near the active pane's top-left corner: the zoom, or back. */
-export function doubleTapTerminal(root: Element) {
-  const log = root.querySelector('.phone-pty .pane-active [role="log"]')!;
-  const r = box(log);
-  tapAt(log, r.left + 12, r.top + 12);
-  tapAt(log, r.left + 13, r.top + 13);
 }
 
 /**

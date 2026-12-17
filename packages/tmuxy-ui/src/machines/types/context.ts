@@ -144,12 +144,10 @@ export interface AppMachineContext {
 
   /**
    * The phone's browser-side zoom (the `phone` slice): the terminal's scale,
-   * 1 at its own size. Set by a double tap; panned with a
-   * finger when it is past 1. Kept per device.
+   * 1 at its own size. Set in the phone menu; panned with a finger when it
+   * is past 1. Kept per device.
    */
   phoneZoom: number;
-  /** Where the last double tap zoomed in (client px; null for the middle, or none). */
-  phoneZoomAt: { x: number | null; y: number | null } | null;
   /** Terminal frame height above the keys with the software keyboard down. */
   phoneScreenHeight: number;
   /** The user's phone width choice in this browser page, independent of a stream's loan. */

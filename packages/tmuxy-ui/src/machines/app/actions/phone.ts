@@ -1,9 +1,7 @@
 /**
- * The zoom: the terminal's scale in the browser — the grid, not tmux's zoom
- * — set by a double tap in the overview. A double tap in the
- * readable phone width instead gives the shared window back. App.tsx draws
- * the local zoom scrolled to the point a double tap hit. The zoom is kept
- * per device.
+ * The phone menu can magnify the terminal picture locally, without changing
+ * tmux's grid. A double tap takes or releases the real shared phone width;
+ * both width controls use the same viewport ownership lifecycle.
  * The phone menu can show the app menu, the tabs/panes
  * tree or the dock — the pinned terminal the desktop keeps in its right
  * column, the same `sidebar-right` window, created the same way on first
@@ -31,7 +29,7 @@ import type { ViewportOwnerCall } from '../../actors/viewportOwnerCall';
 /** A real width takes the place of the transform used by the overview. */
 function resetPhoneScale(enqueue: EnqueueAction): void {
   savePhoneZoomPref(1);
-  enqueue(assign({ phoneZoom: 1, phoneZoomAt: null }));
+  enqueue(assign({ phoneZoom: 1 }));
 }
 
 function requestPhoneWidth(
@@ -87,23 +85,19 @@ function claimOnArrival(context: Ctx, arrival: Arrival, enqueue: EnqueueAction):
 }
 
 export const phoneActions = {
-  phone_toggleZoom: act(({ context, event, enqueue }) => {
-    if (event.type !== 'TOGGLE_PHONE_ZOOM' || context.phoneViewportPending !== null) return;
+  phone_toggleZoom: act(({ context, enqueue }) => {
+    if (!context.phoneLayout || context.phoneViewportPending !== null) return;
+    const phoneZoom = context.phoneZoom > 1 ? 1 : 2;
+    savePhoneZoomPref(phoneZoom);
+    enqueue(assign({ phoneZoom }));
+  }),
+
+  phone_toggleViewportOwner: act(({ context, event, enqueue }) => {
+    if (event.type !== 'PHONE_TOGGLE_VIEWPORT_OWNER') return;
     // A touch can finish on the old pane after another tab has come forward.
     const pane = context.panes.find((p) => p.tmuxId === event.paneId);
     if (!pane || pane.windowId !== context.activeWindowId) return;
-    if (phoneShowsReadableGrid(context)) {
-      enqueue.raise({ type: 'PHONE_SET_VIEWPORT_OWNER', claim: false });
-      return;
-    }
-    const zoom = context.phoneZoom > 1 ? 1 : 2;
-    savePhoneZoomPref(zoom);
-    enqueue(
-      assign({
-        phoneZoom: zoom,
-        phoneZoomAt: zoom > 1 ? { x: event.x ?? null, y: event.y ?? null } : null,
-      }),
-    );
+    enqueue.raise({ type: 'PHONE_SET_VIEWPORT_OWNER', claim: !phoneShowsReadableGrid(context) });
   }),
 
   phone_setMenuOpen: act(({ event, context, enqueue }) => {

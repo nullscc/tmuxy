@@ -114,7 +114,6 @@ export const FIELD_OWNERS = {
   renamingTab: 'tabOverview',
 
   phoneZoom: 'phone',
-  phoneZoomAt: 'phone',
   phoneScreenHeight: 'phone',
   phoneWidthPreferred: 'phone',
   phoneWidthArrival: 'phone',
@@ -238,7 +237,6 @@ export function createInitialContext(): AppMachineContext {
     tabOverviewSelected: 0,
     renamingTab: null,
     phoneZoom: loadPhoneZoomPref(),
-    phoneZoomAt: null,
     phoneScreenHeight: 0,
     phoneWidthPreferred: false,
     phoneWidthArrival: null,

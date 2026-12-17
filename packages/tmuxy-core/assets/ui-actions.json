@@ -394,6 +394,12 @@
       "menu": "phone-use-desktop-width"
     },
     {
+      "id": "core.phone.zoom.toggle",
+      "title": "Zoom terminal (2×)",
+      "scope": "none",
+      "menu": "phone-toggle-zoom"
+    },
+    {
       "id": "core.cursor-blink.toggle",
       "title": "Blinking Cursor",
       "scope": "none",

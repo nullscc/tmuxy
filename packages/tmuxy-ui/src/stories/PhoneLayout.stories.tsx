@@ -9,7 +9,7 @@ import { TmuxyApp } from '../lib';
 import { FixtureApp, FixtureProvider } from './FixtureHarness';
 import { asFixture } from './fixtures/FixtureAdapter';
 import phoneTwoTabs from './fixtures/gen/phone-two-tabs.json';
-import { box, ctx, openPhonePanel, tapAt } from './phoneStoryHelpers';
+import { box, ctx, openPhonePanel, toggleTerminalZoom } from './phoneStoryHelpers';
 import {
   PHONE_LANDSCAPE_KEYS,
   PHONE_SIDE_MIN,
@@ -198,7 +198,7 @@ export const PhoneKeyboardDown: Story = {
     expect(ctrl.getAttribute('aria-pressed')).toBe('false');
 
     await userEvent.click(ctrl);
-    await userEvent.click(canvasElement.querySelector('[data-key-row="⏎"]') as HTMLElement);
+    await userEvent.click(canvasElement.querySelector('[data-key-row="tab"]') as HTMLElement);
     expect(ctrl.getAttribute('aria-pressed')).toBe('false');
   },
 };
@@ -305,13 +305,13 @@ export const LandscapeAndTheKeyboard: Story = {
   },
 };
 
-export const DoubleTapZoomsTheTerminal: Story = {
+export const MenuZoomsTheTerminal: Story = {
   parameters: {
     docs: {
       story: { inline: false, iframeHeight: 844 },
       description: {
         story:
-          'A double tap on the terminal draws it at twice its size in a viewport that scrolls, around the point tapped — the browser’s zoom, not tmux’s: the window stays 80 × 24 and the cell measurement is untouched. A second double tap puts it back.',
+          'The phone menu draws the terminal at twice its size around the center of the scrollable picture. This is local zoom: the tmux window stays 80 × 24 and the cell measurement is untouched. Reset terminal zoom puts the picture back.',
       },
     },
   },
@@ -323,13 +323,10 @@ export const DoubleTapZoomsTheTerminal: Story = {
       },
       { timeout: 8000 },
     );
-    const log = canvasElement.querySelector('.pane-active [role="log"]')!;
     const grid = box(canvasElement.querySelector('.phone-pty .pane-container'));
     const viewport = canvasElement.querySelector('.phone-zoom-viewport') as HTMLElement;
-    const at = { x: grid.left + grid.width / 2, y: grid.top + grid.height / 2 };
 
-    tapAt(log, at.x, at.y);
-    tapAt(log, at.x + 2, at.y + 2);
+    await toggleTerminalZoom(canvasElement);
     await waitFor(() => {
       expect(canvasElement.querySelector('.phone-pty.is-zoomed')).not.toBeNull();
       expect(box(canvasElement.querySelector('.phone-pty .pane-container')).width).toBeCloseTo(
@@ -342,8 +339,7 @@ export const DoubleTapZoomsTheTerminal: Story = {
     expect(ctx().targetCols).toBe(80);
     expect(box(viewport).width).toBeCloseTo(grid.width, 0);
 
-    tapAt(log, at.x, at.y);
-    tapAt(log, at.x + 2, at.y + 2);
+    await toggleTerminalZoom(canvasElement);
     await waitFor(() => {
       expect(canvasElement.querySelector('.phone-pty.is-zoomed')).toBeNull();
       expect(box(canvasElement.querySelector('.phone-pty .pane-container')).width).toBeCloseTo(

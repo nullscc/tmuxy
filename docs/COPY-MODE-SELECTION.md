@@ -41,7 +41,7 @@ lives on a row, and a full-screen application is sent rows. `onScroll` reports t
 via `COPY_MODE_SCROLL`. Mouse-tracking applications (`mouse_any_flag`, e.g. nvim/htop) receive
 SGR mouse reports instead ([MOUSE.md](MOUSE.md)).
 
-On a phone, double-tap zoom keeps vertical scrolling available. A drag first
+On a phone, the terminal zoom from Menu keeps vertical scrolling available. A drag first
 pans the enlarged picture; movement past its edge enters the existing terminal
 scroll route, converted from screen pixels by the app's zoom. An open history
 view scrolls directly. Horizontal panning and edge tab swipes remain separate;

@@ -15,7 +15,7 @@ Do not put the server on a public address without a password and TLS.
 
 ## The phone layout
 
-tmuxy switches to the phone layout when the screen is touch-first or narrower than 600 px. The terminal is always 80 columns by 24 rows. The text shrinks until 80 columns fit across the screen.
+tmuxy switches to the phone layout when the screen is touch-first or narrower than 600 px. In the overview, the terminal requests 80 columns by 24 rows and fits the grid across the screen. Phone width fits larger text by giving the active tab fewer actual columns.
 
 Top to bottom, upright:
 
@@ -24,10 +24,9 @@ Top to bottom, upright:
 | Tab strip   | Your tabs, as on the desktop. Tap one to switch to it, `+` opens a new one |
 | Terminal    | The pane, with tmux's status line under it                                 |
 | Key row     | Two rows of six keys, edge to edge                                         |
-| Bar         | A handle you drag to resize the terminal                                   |
-| Bottom view | Menu, tree or side pane, one at a time                                     |
+| Menu        | The top-right button opens the menu, tree and side pane                    |
 
-On a session shared with a desktop, a phone shrinks that desktop's window to 80 x 24 too, as any smaller client does.
+A native tmux client may keep a shared window wider. Choosing phone width takes a temporary sizing claim for the current tab; choosing desktop width gives it back.
 
 ### The key row
 
@@ -43,9 +42,9 @@ On a session shared with a desktop, a phone shrinks that desktop's window to 80 
 
 The mic uses your browser's speech recognition. If the browser has none, or the site may not use the microphone, a notice says so.
 
-### The bar and the bottom view
+### Menu and zoom
 
-Drag the bar down to zoom the terminal. Drag it up from its own size to fold the terminal and keys away. Drag down again to bring them back. A double tap on the bar moves it with the zoom it sets. The zoom and the fold are remembered per device.
+Double-tap the terminal to switch between **Use phone width** and **Use desktop width**. Both choices are also in the top-right **Menu**. At the same level, **Zoom terminal (2×)** magnifies only the picture without rewrapping text, so you may need to pan sideways. Tap **Reset terminal zoom** in that menu to return.
 
 The bottom view has three pages, picked from the tab bar along its top or with a sideways swipe:
 
@@ -63,7 +62,7 @@ Turn the phone and the layout goes flat, like a desktop, under the same tab stri
 | ---------------------- | -------------------------------------------------------------------------------------------------- |
 | Tap a pane             | Focus it. An open keyboard follows                                                                 |
 | Tap the focused pane   | Put the keyboard up or away, like the key row's keyboard key                                       |
-| Double tap             | Zoom the terminal to twice its size around the point. Then pan with a finger                       |
+| Double tap             | Switch between phone width with wrapping and the desktop-width overview                           |
 | Hold                   | Select the word under your finger in copy mode. Drag to extend. Copy and Cancel show over the pane |
 | Slide sideways         | Switch tabs                                                                                        |
 | Slide on the side pane | Nothing. It is not a tab                                                                           |

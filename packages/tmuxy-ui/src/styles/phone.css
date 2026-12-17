@@ -195,11 +195,11 @@
   inset: 0 var(--pane-container-padding-x) var(--pane-container-padding-bottom);
 }
 
-/* Zoomed by a double tap: the picture
+/* Zoomed from the menu: the picture
    drawn at `--phone-zoom` times its size — a transform, so the container
    still measures the same and tmux is told nothing. The viewport is the
    scaled picture's full height, so every row is there, and scrolls
-   sideways. When the height does not fit — a keyboard up, a double tap, or held sideways — the terminal box scrolls
+   sideways. When the height does not fit — a keyboard up or held sideways — the terminal box scrolls
    up and down, kept on the cursor's row (components/phone/usePhoneViewport.ts).
    The readable grid can also be taller than the available space.
    usePaneTouch.ts pans with one finger and hands off excess vertical travel

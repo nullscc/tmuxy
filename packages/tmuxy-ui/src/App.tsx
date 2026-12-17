@@ -122,7 +122,6 @@ function App({ renderTabline }: { renderTabline?: RenderTabline } = {}) {
   const phonePanelRef = useRef<HTMLDivElement>(null);
   const phoneZoom = useAppSelector(selectPhoneZoom);
   const phoneZoomed = useAppSelector(selectPhoneZoomed);
-  const phoneZoomAt = useAppSelector((ctx) => ctx.phoneZoomAt);
   const phoneMenuOpen = useAppSelector((ctx) => ctx.phoneMenuOpen);
   // The menu must draw below the cursor while the dock itself has the keyboard.
   const dockTyping = useAppSelector(
@@ -130,7 +129,7 @@ function App({ renderTabline }: { renderTabline?: RenderTabline } = {}) {
   );
   useVisualViewport(phone);
   useCursorInView(ptyRef, phone, cursorKey, phoneZoomed ? zoomRef : null);
-  usePhoneZoomScroll(zoomRef, ptyRef, phoneZoom, phoneZoomAt);
+  usePhoneZoomScroll(zoomRef, ptyRef, phoneZoom);
   const send = useAppSend();
   const { requireFocus } = useAppConfig();
   useSelectionRows();

@@ -143,8 +143,8 @@ async function keyRowCentre(page, label) {
 
 /**
  * Two taps on the terminal, close together in time and place: the phone's
- * zoom, on or off. The taps land in the middle of the part of the terminal
- * on screen, whatever the zoom has scrolled.
+ * width gesture. The taps land in the middle of the part of the terminal
+ * on screen, whatever the viewport has scrolled.
  */
 async function doubleTapTerminal(page) {
   const at = await page.evaluate(() => {
@@ -184,6 +184,16 @@ async function openPhoneSheet(page, view) {
   await page.getByTestId('phone-menu-toggle').tap();
   await page.getByTestId('phone-bottom').waitFor({ state: 'visible' });
   if (view) await page.getByRole('tab', { name: view, exact: true }).tap();
+}
+
+/** Toggle the picture zoom from the phone menu, upright or sideways. */
+async function tapMenuZoom(page) {
+  const menu = page.getByTestId('phone-menu-toggle');
+  const zoom = page.getByTestId('phone-toggle-zoom');
+  await menu.tap();
+  await zoom.tap();
+  await menu.tap();
+  await zoom.waitFor({ state: 'hidden' });
 }
 
 /**
@@ -231,5 +241,6 @@ module.exports = {
   doubleTapTerminal,
   boxOf,
   openPhoneSheet,
+  tapMenuZoom,
   waitForPhoneGrid,
 };

@@ -8,6 +8,7 @@
 
 export const phoneGlobalEvents = {
   TOGGLE_PHONE_ZOOM: { actions: 'phone_toggleZoom' },
+  PHONE_TOGGLE_VIEWPORT_OWNER: { actions: 'phone_toggleViewportOwner' },
   SET_PHONE_MENU_OPEN: { actions: 'phone_setMenuOpen' },
   SET_PHONE_BOTTOM_VIEW: { actions: 'phone_setBottomView' },
   SET_PHONE_DOCK_SIZE: { actions: 'phone_setDockSize' },

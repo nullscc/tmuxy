@@ -2,8 +2,9 @@ import type { PaneId, WindowId } from '../../domain/ids';
 import type { BottomView } from './domain';
 
 export type PhoneEvent =
-  /** A double tap from a terminal pane, with a point for local zoom. */
-  | { type: 'TOGGLE_PHONE_ZOOM'; paneId: PaneId; x?: number; y?: number }
+  | { type: 'TOGGLE_PHONE_ZOOM' }
+  /** A double tap on the visible terminal switches its shared width. */
+  | { type: 'PHONE_TOGGLE_VIEWPORT_OWNER'; paneId: PaneId }
   /** The bar between the phone's terminal and its bottom view, released. */
   | { type: 'SET_PHONE_MENU_OPEN'; open: boolean }
   | { type: 'SET_PHONE_BOTTOM_VIEW'; view: BottomView }

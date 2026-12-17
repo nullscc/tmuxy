@@ -81,7 +81,8 @@ function phone() {
   actor.send(grid(120));
   const state = () => actor.getSnapshot().context;
   const requests = () => tmux.received.filter((event) => event.type === 'SET_VIEWPORT_OWNER');
-  const doubleTap = (paneId = pane) => actor.send({ type: 'TOGGLE_PHONE_ZOOM', paneId });
+  const doubleTap = (paneId = pane) => actor.send({ type: 'PHONE_TOGGLE_VIEWPORT_OWNER', paneId });
+  const toggleZoom = () => actor.send({ type: 'TOGGLE_PHONE_ZOOM' });
   const answer = (at: number, error?: string) => {
     const { size, windowId, requestId } = requests()[at];
     actor.send({
@@ -97,25 +98,39 @@ function phone() {
     actor.send({ type: 'SWITCH_SESSION', sessionName });
   const streamReady = (sessionName: string) =>
     actor.send({ type: 'TMUX_SESSION_SWITCHED', sessionName });
-  return { actor, state, requests, answer, doubleTap, usePhoneWidth, switchSession, streamReady };
+  return {
+    actor,
+    state,
+    requests,
+    answer,
+    doubleTap,
+    toggleZoom,
+    usePhoneWidth,
+    switchSession,
+    streamReady,
+  };
 }
 
 describe('phone viewport ownership', () => {
-  it('gives the current window back on a double tap in the readable grid', () => {
-    const { actor, state, requests, answer, doubleTap } = phone();
-    doubleTap();
+  it('double taps take and give back real phone width while menu zoom stays local', () => {
+    const { actor, state, requests, answer, doubleTap, toggleZoom } = phone();
+    toggleZoom();
     expect(state().phoneZoom).toBe(2);
     expect(requests()).toHaveLength(0);
 
-    actor.send({ type: 'PHONE_SET_VIEWPORT_OWNER', claim: true });
+    doubleTap();
     doubleTap();
     expect(state().phoneZoom).toBe(2);
-    expect(requests()).toHaveLength(1);
+    expect(requests()).toMatchObject([{ windowId: window, size: { cols: 45, rows: 33 } }]);
     answer(0);
     actor.send(grid(45));
     expect(state().phoneZoom).toBe(1);
     expect(state().gridFontSize).toBe(14);
 
+    toggleZoom();
+    expect(state().phoneZoom).toBe(2);
+    expect(requests()).toHaveLength(1);
+    toggleZoom();
     doubleTap();
     expect(requests()[1]).toMatchObject({ windowId: window, size: null });
     expect(state().phoneZoom).toBe(1);
@@ -135,12 +150,12 @@ describe('phone viewport ownership', () => {
     actor.stop();
   });
 
-  it('clears local zoom when the accepted phone width first appears, even if a tap preceded the new grid', () => {
-    const { actor, state, requests, answer, doubleTap } = phone();
+  it('clears local zoom when the accepted phone width first appears, even if zoom preceded the new grid', () => {
+    const { actor, state, requests, answer, toggleZoom } = phone();
     actor.send({ type: 'PHONE_SET_VIEWPORT_OWNER', claim: true });
     answer(0);
     actor.send(grid(120));
-    doubleTap();
+    toggleZoom();
     expect(state().phoneZoom).toBe(2);
     expect(requests()).toHaveLength(1);
 
@@ -191,13 +206,10 @@ describe('phone viewport ownership', () => {
 
     actor.send(grid(120));
     expect(state().gridFontSize).toBe(originalFont);
-    doubleTap();
-    expect(state().phoneZoom).toBe(2);
-    doubleTap();
-    expect(state().phoneZoom).toBe(1);
     expect(requests()).toHaveLength(1);
 
-    actor.send({ type: 'PHONE_SET_VIEWPORT_OWNER', claim: true });
+    doubleTap();
+    expect(state().phoneZoom).toBe(1);
     expect(requests()[1]).toMatchObject({ windowId: window, size: { cols: 45, rows: 23 } });
     answer(1);
     actor.send(grid(45));
@@ -210,22 +222,22 @@ describe('phone viewport ownership', () => {
   });
 
   it('keeps a claim accepted after switching tabs, until a later claim actually replaces it', () => {
-    const { actor, state, requests, answer, doubleTap } = phone();
-    doubleTap(pane);
+    const { actor, state, requests, answer, toggleZoom } = phone();
+    toggleZoom();
     actor.send({ type: 'PHONE_SET_VIEWPORT_OWNER', claim: true });
     actor.send(grid(45, otherWindow));
     answer(0);
     expect(state().gridFontSize).toBe(7.9);
     expect(state().phoneZoom).toBe(2);
 
-    doubleTap(otherPane);
+    toggleZoom();
     expect(state().phoneZoom).toBe(1);
     expect(requests()).toHaveLength(1);
     actor.send({ type: 'PHONE_SET_VIEWPORT_OWNER', claim: false });
     answer(1);
     actor.send({ type: 'PHONE_SET_VIEWPORT_OWNER', claim: true });
     answer(2, 'This window has manual sizing');
-    doubleTap(otherPane);
+    toggleZoom();
     actor.send(grid(45));
     expect(state().gridFontSize).toBe(14);
     expect(state().phoneZoom).toBe(1);
@@ -241,14 +253,14 @@ describe('phone viewport ownership', () => {
   });
 
   it('ignores an obsolete answer and never claims again on reconnect', () => {
-    const { actor, state, requests, answer, doubleTap } = phone();
+    const { actor, state, requests, answer, toggleZoom } = phone();
     actor.send({ type: 'PHONE_SET_VIEWPORT_OWNER', claim: true });
     actor.send({ type: 'TMUX_RECONNECTING' });
     actor.send({ type: 'TMUX_RECONNECTED' });
     answer(0);
     actor.send(grid(45));
     expect(state().gridFontSize).toBe(7.9);
-    doubleTap();
+    toggleZoom();
     expect(state().phoneZoom).toBe(2);
     expect(requests()).toHaveLength(1);
     actor.stop();

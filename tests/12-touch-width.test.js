@@ -1,8 +1,8 @@
 /**
- * A phone can resize a newly opened tmux tab for larger type. The shell
- * wraps, a finger can read its earlier output, and the next double tap
- * restores the overview instead of magnifying the narrow terminal. A terminal
- * application that hides the cursor still keeps its input above the keyboard.
+ * Double tapping resizes a newly opened tmux tab for larger type or restores
+ * the overview. The narrow shell wraps, and a finger can read earlier output.
+ * A terminal application that hides its cursor still keeps its input above
+ * the keyboard.
  */
 
 const {
@@ -18,13 +18,7 @@ const {
   showKeyboard: showSoftKeyboard,
   hideKeyboard: hideSoftKeyboard,
 } = require('./helpers/keyboard-mock');
-const {
-  describeE2E,
-  waitForCondition,
-  waitForCopyMode,
-  waitForSettled,
-  waitForShellPrompt,
-} = require('./helpers');
+const { describeE2E, waitForCondition, waitForCopyMode, waitForShellPrompt } = require('./helpers');
 const { tmuxPane } = require('./helpers/tmux-read');
 const { tmuxExec } = require('./helpers/tmux-socket');
 const { waitForMonitorGone } = require('./helpers/monitor');
@@ -98,16 +92,21 @@ function waitForMarker(page, marker, scope = LIVE) {
   );
 }
 
-async function showKeyboard(page, shown) {
-  const isFocused = () =>
-    page.evaluate(() => document.activeElement?.matches('input[data-keyboard-target]'));
-  if ((await isFocused()) !== shown) await page.locator('[data-key-row="⌨"]').tap();
-  await waitForCondition(
+const keyboardIsFocused = (page) =>
+  page.evaluate(() => document.activeElement?.matches('input[data-keyboard-target]'));
+
+function waitForKeyboard(page, shown) {
+  return waitForCondition(
     page,
-    async () => (await isFocused()) === shown,
+    async () => (await keyboardIsFocused(page)) === shown,
     5000,
     `the touch keyboard to be ${shown ? 'shown' : 'hidden'}`,
   );
+}
+
+async function showKeyboard(page, shown) {
+  if ((await keyboardIsFocused(page)) !== shown) await page.locator('[data-key-row="⌨"]').tap();
+  await waitForKeyboard(page, shown);
 }
 
 async function enterCommand(page, command) {
@@ -142,6 +141,10 @@ async function openFreshTab(page) {
 async function claimPhoneWidth(page, paneId, overviewWidth) {
   await openPhoneSheet(page);
   await page.getByTestId('phone-use-phone-width').tap();
+  return waitForNarrowWidth(page, paneId, overviewWidth);
+}
+
+function waitForNarrowWidth(page, paneId, overviewWidth) {
   return waitForCondition(
     page,
     () => {
@@ -306,7 +309,7 @@ describeE2E('Phone width takeover', { context: phoneContext(PHONE) }, (ctx) => {
     }
   }, 120000);
 
-  test('phone width wraps large text, a swipe reads earlier output, and release restores the overview', async () => {
+  test('double taps switch tmux width both ways without losing the keyboard; phone width wraps text and keeps history readable', async () => {
     await ctx.setupPage();
     const { page } = ctx;
     await waitForPhoneGrid(page);
@@ -316,28 +319,13 @@ describeE2E('Phone width takeover', { context: phoneContext(PHONE) }, (ctx) => {
     await showKeyboard(page, true);
     await enterCommand(page, "printf '%s\\n' 'OVERVIEW_'CELL");
     const small = await waitForMarker(page, 'OVERVIEW_CELL');
-    await showKeyboard(page, false);
-
+    await showSoftKeyboard(page, 280);
     await doubleTapTerminal(page);
-    await waitForCondition(
-      page,
-      async () => {
-        const { visible, drawn } = await viewportWidths(page);
-        return visible > 0 && drawn > visible * 1.5;
-      },
-      5000,
-      'the double tap to magnify the picture past the viewport',
-    );
-    await waitForSettled(page);
-    const magnified = tmuxPane(paneId);
-    expect([magnified.width, magnified.height]).toEqual([overview.width, overview.height]);
-
-    const narrow = await claimPhoneWidth(page, paneId, overview.width);
+    const narrow = await waitForNarrowWidth(page, paneId, overview.width);
     expect(narrow.height).toBeGreaterThan(overview.height);
-
-    await page.getByTestId('phone-menu-toggle').tap();
+    await waitForKeyboard(page, true);
+    await hideSoftKeyboard(page);
     await waitForFilledHeight(page);
-    await showKeyboard(page, true);
     const first = 'WRAP_BEGIN';
     const last = 'WRAP_END';
     const count = 64;
@@ -376,10 +364,15 @@ describeE2E('Phone width takeover', { context: phoneContext(PHONE) }, (ctx) => {
     await enterCommand(page, "printf '%s\\n' 'BACK_TO_'LIVE");
     await waitForCopyMode(page, false, 5000);
     await waitForMarker(page, 'BACK_TO_LIVE');
-    await showKeyboard(page, false);
 
+    await showSoftKeyboard(page, 280);
     await doubleTapTerminal(page);
+    await waitForKeyboard(page, true);
+    await hideSoftKeyboard(page);
     await waitForRestoredOverview(page, paneId, overview, small.height);
+    await enterCommand(page, "printf '%s\\n' 'AFTER_'DOUBLE_TAP");
+    await waitForMarker(page, 'AFTER_DOUBLE_TAP');
+    await showKeyboard(page, false);
 
     await openPhoneSheet(page);
     await page.getByTestId('phone-use-phone-width').tap();

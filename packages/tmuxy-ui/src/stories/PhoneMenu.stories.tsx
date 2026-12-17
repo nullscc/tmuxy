@@ -4,7 +4,7 @@
  */
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, waitFor } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { TmuxyApp } from '../lib';
 import { FixtureApp, FixtureProvider } from './FixtureHarness';
 import { asFixture } from './fixtures/FixtureAdapter';
@@ -110,22 +110,28 @@ export const AppMenuFromTheMenuTab: Story = {
     // still receive taps instead of the terminal behind them.
     const fullHeight = box(panel).height;
     const closeKeyboard = mockKeyboard(canvasElement.querySelector('.app-container')!, 380);
+    const zoomRow = within(panel).getByTestId('phone-toggle-zoom');
     const viewRow = pageRows().find((r) => r.textContent === 'View')!;
+    const expectRowReachable = (item: HTMLElement) => {
+      const row = box(item);
+      expect(row.width).toBeGreaterThan(0);
+      expect(row.height).toBeGreaterThan(0);
+      expect(row.bottom).toBeLessThanOrEqual(box(panel).bottom);
+      expect(
+        item.contains(document.elementFromPoint(row.x + row.width / 2, row.y + row.height / 2)),
+      ).toBe(true);
+    };
     await waitFor(() => {
       const bounds = box(panel);
-      const view = box(viewRow);
       expect(bounds.height).toBeLessThan(fullHeight);
       expect(bounds.bottom).toBeLessThanOrEqual(box(canvasElement.querySelector('.key-row')).top);
       expect(bounds.bottom).toBeLessThan(
         box(canvasElement.querySelector('[data-testid="mock-keyboard"]')).top,
       );
-      expect(view.bottom).toBeLessThan(bounds.bottom);
-      expect(
-        viewRow.contains(
-          document.elementFromPoint(view.x + view.width / 2, view.y + view.height / 2),
-        ),
-      ).toBe(true);
+      expectRowReachable(zoomRow);
     });
+    viewRow.scrollIntoView({ block: 'nearest' });
+    await waitFor(() => expectRowReachable(viewRow));
     await userEvent.click(viewRow);
     await waitFor(
       () => {
