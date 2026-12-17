@@ -71,7 +71,7 @@ Each needs the row's `MCP` answer up front (`--mcp`; an option defaults to not a
 | P23 | Your own rules for what a caller may type into another pane: refuse it, or always ask | — | — | — | `tmuxy config permissions` | no: the person's rules over agents | `~/.config/tmuxy/permissions.json` | `tests/cli/cli-guest-verbs.test.js` |
 | P24 | A send that waits in line for a busy pane; list the line, take one back | — | — | — | `tmuxy pane queue` | — | — | `tests/cli/cli-send.test.js` |
 | P25 | A script or an agent asks the person a question over a pane, answered on any client, and gets the answer | the question's buttons, its text field, dismiss | — | `app Enter` `app Escape` | `tmuxy pane ask` | no: MCP clients ask in their own UI | — | `tests/13-pane-ask.test.js` |
-| P26 | Close a pane, or a tab's only pane, with Ctrl+C at an empty shell prompt | — | — | `app C-c` | — | no: keyboard and pointer gesture | — | `tests/1-input-interaction-ctrl-c.test.js` |
+| P26 | Interrupt the focused terminal with Ctrl+C, including an empty shell or a burst; EOF remains Ctrl+D | — | — | `app C-c` | — | no: keyboard and pointer gesture | — | `tests/1-input-interaction-ctrl-c.test.js` |
 | P27 | Jump between the shell's prompts, and copy the newest command's output (OSC 133) | — | `pane-prompt-previous` `pane-prompt-next` `pane-copy-last-output` | — | — | no: a menu on screen | — | `tests/1-input-interaction-prompts.test.js › the menu goes to the previous prompt and back…`, `› in copy mode [ and ] move the cursor from prompt to prompt` |
 
 ## Groups
@@ -94,7 +94,7 @@ Each needs the row's `MCP` answer up front (`--mcp`; an option defaults to not a
 
 | Id | Feature | Mouse / UI | Menu | Keybinding | CLI | MCP | Config / Tag | Enforced by |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| B1 | The tree of sessions, tabs and panes | peek on hover, click to dock, drag the edge | — | `app prefix s` | `tmuxy widget tree` | — | — | `tests/2-layout-navigation-tree.test.js` |
+| B1 | The tree of sessions, tabs and panes | peek on hover, click to dock, drag the edge | — | `app prefix T` | `tmuxy widget tree` | — | — | `tests/2-layout-navigation-tree.test.js` |
 | B2 | Move panes and tabs in the tree | drag a row | — | — | — | — | — | `tests/2-layout-navigation-tree-drag.test.js` |
 | B3 | The right sidebar, a dock for a shell | click to dock | — | `app prefix S` | — | — | — | `tests/2-layout-navigation-dock.test.js` |
 | B4 | The keys view | — | — | `app prefix ?` | — | — | — | `tests/2-layout-navigation-tree-drag.test.js` |

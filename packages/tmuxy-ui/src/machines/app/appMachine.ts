@@ -75,7 +75,7 @@ const relayState = { actions: 'relayState' } as const;
 /** The one command path, open while the machine has a stream or is getting it back. */
 const commandEntry = {
   SEND_TMUX_COMMAND: { actions: 'dispatch_command' },
-  DISPATCH_OP: { actions: ['keyboard_noteInput', 'dispatch_op'] },
+  DISPATCH_OP: { actions: 'dispatch_op' },
   CONFIRM_CLOSE: { actions: 'dispatch_confirmedClose' },
   CLOSE_GUARDS_ANSWERED: { actions: 'dispatch_guardsAnswered' },
 } as const;
@@ -112,6 +112,9 @@ export const appMachine = setup({
     serversActor: fromCallback<ServersActorEvent, ServersActorInput>(() => () => {}),
     dragMachine,
     resizeMachine,
+  },
+  guards: {
+    sessionMenuAvailable: ({ context }) => context.connected && context.activePaneId !== null,
   },
   actions: {
     ...uiPrefsActions,
@@ -217,14 +220,20 @@ export const appMachine = setup({
 
     TMUX_SESSION_SWITCHED: {
       target: '.idle',
-      actions: ['connection_sessionSwitched', 'phone_resetViewport'],
+      actions: ['connection_sessionSwitched', 'phone_resetViewport', 'commandUi_closeSessionMenu'],
     },
-    TMUX_FATAL: { target: '.disconnected', actions: ['connection_fatal', 'phone_resetViewport'] },
+    TMUX_FATAL: {
+      target: '.disconnected',
+      actions: ['connection_fatal', 'phone_resetViewport', 'commandUi_closeSessionMenu'],
+    },
     TMUX_RECONNECTING: {
       target: '.reconnecting',
-      actions: ['connection_reconnecting', 'phone_resetViewport'],
+      actions: ['connection_reconnecting', 'phone_resetViewport', 'commandUi_closeSessionMenu'],
     },
-    TMUX_DETACHED: { target: '.detached', actions: ['connection_lost', 'phone_resetViewport'] },
+    TMUX_DETACHED: {
+      target: '.detached',
+      actions: ['connection_lost', 'phone_resetViewport', 'commandUi_closeSessionMenu'],
+    },
   },
   states: {
     connecting: {
@@ -250,7 +259,6 @@ export const appMachine = setup({
           actions: [
             'layout_modelUpdate',
             'phone_applyViewportScale',
-            'keyboard_markPrompts',
             'palette_land',
             'viewport_announceCellSize',
           ],

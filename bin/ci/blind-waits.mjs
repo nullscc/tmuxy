@@ -44,7 +44,7 @@ export const BLIND_WAIT_CEILING = {
   // Shell sleeps the CLI suite's scripts run, as a pane's program or a slow
   // stub as much as a wait.
   'tests/cli shell sleeps': 6,
-  'Rust test sleeps': 32,
+  'Rust test sleeps': 31,
 };
 
 /** The source with comments and string/template literals blanked out, offsets kept. */

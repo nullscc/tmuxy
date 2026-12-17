@@ -75,6 +75,24 @@ export const commandUiActions = {
     return { keyTable: event.table };
   }),
 
+  commandUi_toggleSessionMenu: act(({ context, event, enqueue }) => {
+    if (event.type !== 'TOGGLE_SESSION_MENU') return;
+    const sessionMenu = context.sessionMenu === event.trigger ? null : event.trigger;
+    enqueue(assign({ sessionMenu }));
+    if (sessionMenu !== null) enqueue.raise({ type: 'SESSION_MENU_OPENED' });
+  }),
+
+  commandUi_closeSessionMenu: assignCtx(({ context, event }) => {
+    if (context.sessionMenu === null) return {};
+    if (
+      event.type === 'CLOSE_SESSION_MENU' &&
+      event.trigger &&
+      context.sessionMenu !== event.trigger
+    )
+      return {};
+    return { sessionMenu: null };
+  }),
+
   commandUi_toggleKeysView: assignCtx(({ context }) => ({
     keysViewOpen: !context.keysViewOpen,
   })),

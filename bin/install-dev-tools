@@ -34,7 +34,7 @@ fi
 
 echo "[dev-tools] apt packages"
 # fzf, neovim and zsh are driven BY the tests (the float fzf round trip, the nvim
-# performance suite, Ctrl+C ending a zsh); jq reads the NDJSON trace; zstd
+# performance suite, Ctrl+C in an interactive zsh); jq reads the NDJSON trace; zstd
 # unpacks the v86 image;
 # xvfb + WebKitWebDriver are the Tauri E2E display and driver. The fonts are the list
 # CI's Chromium gets (`bin/toolchain packages chromium-fonts`), so a container

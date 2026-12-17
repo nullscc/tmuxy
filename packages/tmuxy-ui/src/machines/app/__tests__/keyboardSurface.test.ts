@@ -76,4 +76,28 @@ describe('the keyboard surface', () => {
     expect(seen[seen.length - 1]?.owner).toEqual({ kind: 'panes' });
     actor.stop();
   });
+
+  it('the session picker keeps one owner and cannot reopen after the connection is lost', () => {
+    const { actor, keys } = startApp();
+    const owner = () => actor.getSnapshot().context.sessionMenu;
+    actor.send({ type: 'TOGGLE_SESSION_MENU', trigger: 'keyboard' });
+    expect(owner()).toBeNull(); // No terminal yet.
+
+    actor.send(modelUpdate([tabPane], [tab], active));
+    actor.send({ type: 'TOGGLE_SESSION_MENU', trigger: 'keyboard' });
+    expect(keys().sessionMenuOpen).toBe(true);
+    expect(owner()).toBe('keyboard');
+
+    actor.send({ type: 'TOGGLE_SESSION_MENU', trigger: 'status' });
+    actor.send({ type: 'CLOSE_SESSION_MENU', trigger: 'keyboard' });
+    expect(owner()).toBe('status');
+
+    actor.send({ type: 'TMUX_RECONNECTING' });
+    expect(keys().sessionMenuOpen).toBe(false);
+    actor.send({ type: 'TOGGLE_SESSION_MENU', trigger: 'keyboard' });
+    expect(owner()).toBeNull();
+    actor.send({ type: 'TMUX_RECONNECTED' });
+    expect(owner()).toBeNull();
+    actor.stop();
+  });
 });

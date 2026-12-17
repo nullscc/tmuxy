@@ -29,6 +29,7 @@ import type {
   KeyPressEvent,
   NotificationKind,
   ResizeHandle,
+  SessionMenuTrigger,
   SidebarSide,
 } from './domain';
 import type {
@@ -96,7 +97,7 @@ export type AppMachineEvent =
   | KeyPressEvent
   /**
    * The prefix was armed or released. `repeatOnly` names the keys a repeat
-   * window (after `prefix s`) still takes; any other key goes on as typed.
+   * window still takes; any other key goes on as typed.
    */
   | {
       type: 'PREFIX_MODE_CHANGE';
@@ -179,8 +180,8 @@ export type AppMachineEvent =
   | { type: 'CLOSE_GUARDS_ANSWERED'; ticket: number; objections: readonly Objection[] }
   | { type: 'CONFIRM_CLOSE' }
   | { type: 'CANCEL_CLOSE' }
-  /** Copy what is selected; with nothing selected, Ctrl+C's interrupt (`ctrlKey`: it may close an empty prompt). */
-  | { type: 'COPY_SELECTION'; ctrlKey?: boolean }
+  /** Copy or leave scrollback; otherwise send a terminal interrupt. */
+  | { type: 'COPY_SELECTION' }
   /** `paneId` null: the pane the keyboard is in (a focused float, else the active pane). */
   | { type: 'CLOSE_PANE'; paneId: PaneId | null }
   | { type: 'CREATE_TAB' }
@@ -363,6 +364,8 @@ export type AppMachineEvent =
   | { type: 'SESSIONS_UPDATED'; sessions: SessionTreeNode[] }
   | { type: 'SNAPSHOTS_UPDATED'; restorableSessions: RestorableSession[] }
   | { type: 'RESTORE_SESSION'; sessionName: string }
+  | { type: 'TOGGLE_SESSION_MENU'; trigger: SessionMenuTrigger }
+  | { type: 'CLOSE_SESSION_MENU'; trigger?: SessionMenuTrigger }
   | { type: 'SESSION_MENU_OPENED' }
   | { type: 'GIT_REPOSITORIES_UPDATED'; repositories: GitRepository[] }
   | {

@@ -7,7 +7,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { pid } from '../../../test/wire';
-import { pressKey, sendCommands, spawnKeyboardActor } from './keyboardHarness';
+import { pasteText, pressKey, sendCommands, spawnKeyboardActor } from './keyboardHarness';
 import * as mobileKeyboard from '../../../infra/dom/mobileKeyboard';
 
 const { getMobileInput } = mobileKeyboard;
@@ -118,6 +118,25 @@ describe('keyboardActor — the page gets the focus with no pane clicked', () =>
     handle.set({ palette: null });
     pageGetsFocusWith(chrome);
     expect(document.activeElement).toBe(getMobileInput());
+  });
+
+  it('keeps keys, clipboard and composition out of the pane before the session filter takes focus', () => {
+    pageGetsFocusWith(chrome);
+    const editor = getMobileInput();
+    handle.set({ sessionMenu: 'keyboard' });
+
+    editor?.dispatchEvent(new InputEvent('input', { data: 'text', inputType: 'insertText' }));
+    window.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    window.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '中文' }));
+    pasteText('would go to the shell');
+    pressKey({ key: 'Enter' });
+    expect(sendCommands(handle.events)).toEqual([]);
+
+    pressKey({ key: 'Escape' });
+    expect(handle.events).toContainEqual({ type: 'CLOSE_SESSION_MENU' });
+    handle.set({ sessionMenu: null });
+    pressKey({ key: 'Enter' });
+    expect(sendCommands(handle.events)).toEqual(['send-keys -t %3 Enter']);
   });
 
   it('reclaims on the tab becoming visible too', () => {

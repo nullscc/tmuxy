@@ -8,6 +8,9 @@ import type { GridOffset } from '../../domain/paneGeometry';
 /** A sidebar column: the tree on the left, the pinned terminal (the dock) on the right. */
 export type SidebarSide = 'left' | 'right';
 
+/** Which control owns the single connected session picker. */
+export type SessionMenuTrigger = 'keyboard' | 'status' | SidebarSide;
+
 /**
  * The view the phone's bottom sheet was last turned to: an item id of the
  * area `phone.bottom` (`domain/ui/phoneAreas.ts`), which also orders them.

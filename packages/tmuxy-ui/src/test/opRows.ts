@@ -132,7 +132,6 @@ export const ROWS = {
     },
     as: withoutControls,
   },
-  InterruptOrEof: { op: TmuxOp.InterruptOrEof({ paneId: pid('%1') }) },
   SendPreviewLine: {
     op: (text) => TmuxOp.SendPreviewLine({ paneId: pid('%1'), json: text }),
     fields: { json: buffered },

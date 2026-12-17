@@ -25,7 +25,7 @@ const {
 // ==================== Scenario 11b: Rename field keeps its paste ====================
 
 describeE2E('Scenario 11c: PANE and TAB modes, the sidebar keys and the keys view', {}, (ctx) => {
-  test('prefix p: the PANE chip, x closes a pane and returns to normal → prefix t: the TAB chip, c opens a tab and returns to normal → prefix s docks the tree → prefix S docks the terminal → prefix ? lists PANE', async () => {
+  test('prefix p: the PANE chip, x closes a pane and returns to normal → prefix t: the TAB chip, c opens a tab and returns to normal → prefix T docks the tree → prefix S docks the terminal → prefix ? lists PANE', async () => {
     await ctx.setupPage();
     const page = ctx.page;
 
@@ -102,7 +102,7 @@ describeE2E('Scenario 11c: PANE and TAB modes, the sidebar keys and the keys vie
       };
     };
 
-    // prefix s: the tree opens docked, the grid starting where it ends.
+    // prefix T: the tree opens docked, the grid starting where it ends.
     await openSidebarKeyboard(page, 'left');
     await waitForCondition(
       page,

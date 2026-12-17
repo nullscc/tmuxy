@@ -3,7 +3,7 @@ import { PaneHeader } from './PaneHeader';
 import type { RegisteredPaneWidget } from './widgets/registry';
 import {
   useAppSelector,
-  useAppSend,
+  useAppActor,
   usePane,
   useIsDragging,
   useIsResizing,
@@ -21,7 +21,8 @@ interface WidgetPaneProps {
 }
 
 export function WidgetPane({ paneId, widget }: WidgetPaneProps) {
-  const send = useAppSend();
+  const app = useAppActor();
+  const { send } = app;
   const pane = usePane(paneId);
   const { definition } = widget;
   const isSinglePane = useIsSinglePane();
@@ -39,28 +40,23 @@ export function WidgetPane({ paneId, widget }: WidgetPaneProps) {
     definition.selectTitle?.(context, paneId, widget.lines),
   );
 
-  const isActiveWidget = useAppSelector((ctx) => selectPaneHoldsKeyboard(ctx, paneId));
-  const widgetKeyRef = useRef({ send, paneId, isActiveWidget });
-  widgetKeyRef.current = { send, paneId, isActiveWidget };
-
-  // Capture phase, so it fires before the keyboard actor's bubble-phase
-  // window listener.
+  // Capture phase, so this runs before the keyboard actor. Read ownership
+  // live: the session filter may take it before React has drawn the dialog.
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (!widgetKeyRef.current.isActiveWidget) return;
+      if (!e.ctrlKey || e.key !== 'c') return;
+      const { context } = app.getSnapshot();
+      if (context.sessionMenu !== null || !selectPaneHoldsKeyboard(context, paneId)) return;
 
-      // SIGINT ends the widget's process and gives the pane back to its shell.
-      if (e.ctrlKey && e.key === 'c') {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        const { send: s, paneId: pid } = widgetKeyRef.current;
-        s({ type: 'DISPATCH_OP', op: TmuxOp.SendKeys({ target: pid, keys: 'C-c' }) });
-      }
+      // SIGINT ends the widget's process and gives its pane back to the shell.
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      send({ type: 'DISPATCH_OP', op: TmuxOp.SendKeys({ target: paneId, keys: 'C-c' }) });
     };
 
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
-  }, []);
+  }, [app, paneId, send]);
 
   if (!pane) return null;
 

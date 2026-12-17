@@ -4,6 +4,8 @@ export const commandUiState = {
     RENAME_PANE_COMMIT: { actions: 'commandUi_renamePaneCommit' },
     PREFIX_MODE_CHANGE: { actions: 'commandUi_setPrefixActive' },
     KEY_TABLE_CHANGE: { actions: 'commandUi_setKeyTable' },
+    TOGGLE_SESSION_MENU: { guard: 'sessionMenuAvailable', actions: 'commandUi_toggleSessionMenu' },
+    CLOSE_SESSION_MENU: { actions: 'commandUi_closeSessionMenu' },
     TOGGLE_KEYS_VIEW: { actions: 'commandUi_toggleKeysView' },
     OPEN_CUSTOMIZE: { actions: 'commandUi_openCustomize' },
     REQUEST_CLOSE_CONFIRM: { actions: 'commandUi_holdClose' },

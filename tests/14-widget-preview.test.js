@@ -201,7 +201,7 @@ describeE2E('Scenario: tmuxy open previews a local file', {}, (ctx) => {
     expect(Math.abs(stillShown.scrollTop - readTo)).toBeLessThanOrEqual(2);
 
     if (!(await sidebarShown(ctx.page, 'left'))) {
-      await pressPrefixed(ctx.page, 's');
+      await pressPrefixed(ctx.page, 'Shift+T');
     }
     let row = null;
     await waitForCondition(
@@ -216,6 +216,20 @@ describeE2E('Scenario: tmuxy open previews a local file', {}, (ctx) => {
     expect(row).toMatchObject({ icon: '\uf0f6', title: 'doc.md' });
 
     await splitFromPreview(ctx, shown.paneId);
+
+    const picker = ctx.page.getByRole('dialog', { name: 'Switch session', exact: true });
+    await pressPrefixed(ctx.page, 's');
+    const filter = picker.getByRole('combobox', { name: 'Filter sessions' });
+    await filter.waitFor({ state: 'visible' });
+    await filter.fill('copy this filter');
+    await ctx.page.keyboard.press('Control+a');
+    await ctx.page.keyboard.press('Control+c');
+    await ctx.page.keyboard.press('Escape');
+    await picker.waitFor({ state: 'detached' });
+    await ctx.page.evaluate(() => window.app.caughtUp());
+    const afterCopy = await activePreview(ctx.page);
+    expect(afterCopy.heading).toBe('Doc Two');
+    expect(afterCopy.headingBox.height).toBeGreaterThan(0);
 
     await ctx.page.keyboard.press('Control+c');
     await waitForCondition(

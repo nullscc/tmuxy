@@ -8,7 +8,7 @@
  * gets the row. Command mode takes over the whole line.
  */
 
-import { useRef, useEffect, useCallback, useMemo, useState } from 'react';
+import { useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   useAppSelector,
   useAppSelectorShallow,
@@ -29,6 +29,7 @@ import { gridPixelSize } from '../domain/paneGeometry';
 import { modeHints, normalHints } from './statusLineHints';
 import { serverHostLabel } from '../domain/servers';
 import { SessionMenu } from './SessionMenu';
+import { useSessionMenu } from './useSessionMenu';
 import { useMenuEnv } from './menus/menuEnv';
 import { StatusItem } from './statusLine/StatusItem';
 import type { StatusScope } from './statusLine/StatusBuiltins';
@@ -122,13 +123,18 @@ export function TmuxStatusBar() {
   const send = useAppSend();
   const { isDemo } = useAppConfig();
   const switcherRef = useRef<HTMLElement | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const { open: menuOpen, toggle: toggleMenu, close: closeMenu } = useSessionMenu('status');
 
   const entries = useMemo(() => pickShown(statusAreaEntries(layout), shown), [layout, shown]);
   useTextItems(entries);
 
   const gridPixelWidth = gridPixelSize(totalWidth, totalHeight, charWidth, charHeight).width;
   const drawn = isStatusLineShown(layout);
+
+  useEffect(() => {
+    if (menuOpen && (commandMode || !drawn || !triggerRef.current?.isConnected)) closeMenu();
+  }, [menuOpen, commandMode, drawn, shown, closeMenu]);
 
   if (commandMode) {
     return (
@@ -150,15 +156,16 @@ export function TmuxStatusBar() {
     statusMessage: statusMessage?.text ?? null,
     hostname: serverHostLabel(servers, currentServerId, isDemo, serverHostname),
     sessionName,
+    switcherTrigger: menuOpen ? triggerRef.current : null,
     // The switcher opens upward from the item's area, since the status line
     // is the window's last row.
     ...(isDemo
       ? {}
       : {
           onSwitcher: (item: HTMLElement) => {
+            triggerRef.current = item;
             switcherRef.current = item.parentElement;
-            if (!menuOpen) send({ type: 'SESSION_MENU_OPENED' });
-            setMenuOpen(!menuOpen);
+            toggleMenu();
           },
         }),
   };
@@ -181,7 +188,7 @@ export function TmuxStatusBar() {
           </div>
         ))}
       </div>
-      {menuOpen && <SessionMenu anchorRef={switcherRef} onClose={() => setMenuOpen(false)} />}
+      {menuOpen && <SessionMenu anchorRef={switcherRef} onClose={closeMenu} />}
     </div>
   );
 }

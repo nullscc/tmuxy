@@ -8,7 +8,7 @@
  * the switcher: one button each, its icon or the first letter of its title.
  */
 
-import { memo, useCallback, useRef, useState } from 'react';
+import { memo, useCallback, useRef } from 'react';
 import { useAppSend, useAppSelector } from '../machines/appHooks';
 import { selectSidebarPane } from '../machines/selectors/panesAndSidebars';
 import { selectSidebarHoldsKeyboard } from '../machines/selectors/keyboard';
@@ -18,6 +18,7 @@ import type { SidebarSide } from '../machines/types/domain';
 import { sidebarShellTitle } from './paneTabDisplay';
 import { Tooltip } from './Tooltip';
 import { SessionMenu } from './SessionMenu';
+import { useSessionMenu } from './useSessionMenu';
 import { isIcon } from '../domain/menus/icons';
 import { MenuIcon } from './menus/MenuIcons';
 import './SidebarTitle.css';
@@ -66,7 +67,17 @@ export const SidebarTitle = memo(function SidebarTitle({ side }: { side: Sidebar
   const shown = useAppSelector((ctx) => selectShownPanel(ctx, side));
 
   const switcherRef = useRef<HTMLButtonElement>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const { open: menuOpen, toggle: toggleMenu, close: closeMenu } = useSessionMenu(side);
+  const anchorButton = useCallback(
+    (element: HTMLButtonElement | null) => {
+      switcherRef.current = element;
+      if (!element)
+        queueMicrotask(() => {
+          if (!switcherRef.current) closeMenu();
+        });
+    },
+    [closeMenu],
+  );
 
   // The title is the column's handle up here: clicking it focuses the column,
   // the same as clicking the column itself. That matters because a click inside
@@ -95,12 +106,15 @@ export const SidebarTitle = memo(function SidebarTitle({ side }: { side: Sidebar
             className="sidebar-title-switcher"
             aria-label="Switch session"
             aria-haspopup="dialog"
-            ref={switcherRef}
+            ref={anchorButton}
             aria-expanded={menuOpen}
+            onPointerDown={(event) => {
+              // Keep the filter focused so its blur does not race the toggle.
+              if (menuOpen) event.preventDefault();
+            }}
             onClick={(e) => {
               e.stopPropagation();
-              if (!menuOpen) send({ type: 'SESSION_MENU_OPENED' });
-              setMenuOpen(!menuOpen);
+              toggleMenu();
             }}
           >
             <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor">
@@ -109,7 +123,7 @@ export const SidebarTitle = memo(function SidebarTitle({ side }: { side: Sidebar
           </button>
         </Tooltip>
       )}
-      {menuOpen && <SessionMenu anchorRef={switcherRef} onClose={() => setMenuOpen(false)} />}
+      {tree && menuOpen && <SessionMenu anchorRef={switcherRef} onClose={closeMenu} />}
     </span>
   );
 });

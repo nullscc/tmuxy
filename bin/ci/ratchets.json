@@ -14,7 +14,6 @@
     "tests/1-input-interaction-clipboard.test.js": 17,
     "tests/1-input-interaction-copy-search.test.js": 1,
     "tests/1-input-interaction-copy.test.js": 3,
-    "tests/1-input-interaction-ctrl-c.test.js": 6,
     "tests/1-input-interaction-keys.test.js": 2,
     "tests/1-input-interaction-mouse-pixels.test.js": 1,
     "tests/1-input-interaction-mouse.test.js": 13,

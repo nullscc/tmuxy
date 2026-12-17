@@ -69,7 +69,8 @@ export function setupImeClipboardAndFocusListeners(deps: ImeClipboardDeps) {
    */
   const reclaimKeyboard = () => {
     const keys = deps.keys.get();
-    if (!keys.enabled || ownerIsDrawn(keys.owner) || keys.paletteOpen) return;
+    if (!keys.enabled || ownerIsDrawn(keys.owner) || keys.paletteOpen || keys.sessionMenuOpen)
+      return;
     if (touchIsPrimary() || primaryPointerDown || hasNativeSelection()) return;
     const active = document.activeElement as HTMLElement | null;
     if (active === getMobileInput()) return;
@@ -100,7 +101,7 @@ export function setupImeClipboardAndFocusListeners(deps: ImeClipboardDeps) {
   const syncKeyboardInputTarget = () => {
     const keys = deps.keys.get();
     setKeyboardInputTarget(inputPaneId(keys));
-    if (!keys.enabled || keys.paletteOpen || touchIsPrimary()) return;
+    if (!keys.enabled || keys.paletteOpen || keys.sessionMenuOpen || touchIsPrimary()) return;
     if (nothingFocused()) reclaimKeyboard();
     else if (isRealFormControl(document.activeElement)) reclaimAfterRender();
   };
@@ -116,8 +117,9 @@ export function setupImeClipboardAndFocusListeners(deps: ImeClipboardDeps) {
   };
 
   const cleanupKeyboardInput = setupMobileKeyboard((typed, paneId) => {
-    if (!deps.keys.get().enabled || ownerIsDrawn(deps.keys.get().owner)) return;
-    let text = claimTypedText(typed, deps.parent, deps.keys.get());
+    const keys = deps.keys.get();
+    if (!keys.enabled || keys.sessionMenuOpen || ownerIsDrawn(keys.owner)) return;
+    let text = claimTypedText(typed, deps.parent, keys);
     if (!text) return;
     if (getLatches().ctrl !== 'off' || getLatches().alt !== 'off') {
       const [first, ...rest] = [...text];
@@ -131,7 +133,7 @@ export function setupImeClipboardAndFocusListeners(deps: ImeClipboardDeps) {
   });
 
   const handleCompositionStart = (event: CompositionEvent) => {
-    if (isRealFormControl(event.target)) {
+    if (isRealFormControl(event.target) || deps.keys.get().sessionMenuOpen) {
       isComposing = false;
       compositionTarget = null;
       return;
@@ -148,7 +150,7 @@ export function setupImeClipboardAndFocusListeners(deps: ImeClipboardDeps) {
     }
     const target = compositionTarget ?? deps.keys.get().target;
     compositionTarget = null;
-    if (!deps.keys.get().enabled) return;
+    if (!deps.keys.get().enabled || deps.keys.get().sessionMenuOpen) return;
     if (event.target === getMobileInput()) return;
 
     const composedText = claimTypedText(event.data ?? '', deps.parent, deps.keys.get());
@@ -164,6 +166,7 @@ export function setupImeClipboardAndFocusListeners(deps: ImeClipboardDeps) {
     if (!keys.enabled) return;
     if (isRealFormControl(event.target)) return;
     event.preventDefault();
+    if (keys.sessionMenuOpen) return;
     // Filtered here as well as in the command: a clipboard of nothing but
     // controls is no paste at all, rather than an empty command.
     const text = withoutControls(event.clipboardData?.getData('text/plain') ?? '');

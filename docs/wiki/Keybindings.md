@@ -65,8 +65,9 @@ These have no tmux command behind them.
 
 | Key                | Action                                                    |
 | ------------------ | --------------------------------------------------------- |
-| `prefix s`         | Open the tree sidebar. Again docks it, and again frees it |
-| `prefix S`         | The same for the right sidebar, a shell                   |
+| `prefix s`         | Open the searchable session list                          |
+| `prefix T`         | Toggle the tree sidebar                                   |
+| `prefix S`         | Toggle the right sidebar, a shell                         |
 | `prefix w`         | The tab overview                                          |
 | `prefix ?`         | Every key, table by table                                 |
 | `prefix A`         | The activity inbox                                        |
@@ -163,7 +164,7 @@ On Linux an app key is `Ctrl+Shift` and a letter, as in other Linux terminals: a
 
 A tmux binding of your own wins over an app key: `bind -n C-t …` in `tmuxy.conf` takes `Ctrl+Shift+T` as well (tmux sees the same `Ctrl+t`), and `bind -n M-t …` takes `Cmd+T`. A plugin's `[[keys]]` is a tmux binding too. `Cmd+Q`, `Cmd+H` and `Cmd+M` are macOS's own. The app keys from New tab to Customize, and Close the window, are on main, not in a release yet.
 
-Plain `Ctrl+C` stays the interrupt. At an empty shell prompt it ends the shell, which closes the pane, or the tab when the pane is its only one. The command palette keys and `Ctrl+C` closing a pane are on main, not in a release yet.
+Plain `Ctrl+C` interrupts the focused terminal, even at an empty prompt or when repeated. To send EOF, press `Ctrl+D`. The command palette keys are on main, not in a release yet.
 
 When a pane asks "Allow?" (see [[Send Permissions]]), `↑` `↓` or `1` `2` move, `Enter` answers and `Escape` declines.
 

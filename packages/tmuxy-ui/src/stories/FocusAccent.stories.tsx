@@ -66,7 +66,7 @@ export const TheAccentFollowsTheKeyboard: Story = {
       expect(colourOf(activeTab())).toBe(accentPainted);
     });
 
-    await userEvent.keyboard('{Control>}a{/Control}s');
+    await userEvent.keyboard('{Control>}a{/Control}T');
     const title = await waitFor(
       () => {
         const el = canvasElement.querySelector<HTMLElement>('[data-testid="sidebar-title-left"]');

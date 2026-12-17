@@ -244,6 +244,12 @@
       "menu": "session-kill"
     },
     {
+      "id": "core.session.picker",
+      "title": "Open Session List",
+      "scope": "none",
+      "key": "app prefix s"
+    },
+    {
       "id": "core.session.switch",
       "title": "Switch to Session",
       "scope": "none",
@@ -415,7 +421,7 @@
       "id": "core.sidebar.left.toggle",
       "title": "Toggle Tree Sidebar",
       "scope": "none",
-      "key": "app prefix s"
+      "key": "app prefix T"
     },
     {
       "id": "core.sidebar.right.toggle",

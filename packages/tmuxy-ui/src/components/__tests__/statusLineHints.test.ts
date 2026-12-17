@@ -39,7 +39,7 @@ describe('status line hints', () => {
 
   it('reads each mode’s keys from what its table binds', () => {
     expect(hintLineText(modeHints(BINDINGS, 'prefix'))).toBe(
-      '[-|] split · [c] new tab · [p] pane · [t] tab · [s/S] sidebars',
+      '[-|] split · [c] new · [p/t] modes · [s] sessions · [T/S] sidebars',
     );
     expect(hintLineText(modeHints(BINDINGS, 'pane'))).toBe(
       '[hjkl] focus · [-|] split · [x] close · [z] zoom · [s] stack',

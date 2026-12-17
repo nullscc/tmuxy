@@ -206,6 +206,14 @@ export function createKeyboardActor(
     };
 
     const routeKeyDown = (event: KeyboardEvent, ctx: KeyContext) => {
+      if (ctx.sessionMenuOpen) {
+        // The browser may move focus through chrome even if the filter was
+        // blurred to the body without a related target.
+        if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey) return;
+        event.preventDefault();
+        if (event.key === 'Escape') input.parent.send({ type: 'CLOSE_SESSION_MENU' });
+        return;
+      }
       if (
         event.key === 'Tab' &&
         !event.ctrlKey &&
@@ -324,7 +332,16 @@ export function createKeyboardActor(
         event.preventDefault();
         const bindingKey = bindingKeyOf(event);
 
-        const clientKey = clientKeyFor('prefix', bindingKey, prefix.has(bindingKey));
+        // The new tree key yields to explicit Meta bindings as well as Ctrl/Alt.
+        const modified =
+          event.ctrlKey || event.altKey || (bindingKey === 'T' && event.metaKey)
+            ? prefix.get(formattedKey)
+            : undefined;
+        const clientKey = clientKeyFor(
+          'prefix',
+          bindingKey,
+          prefix.has(bindingKey) || (bindingKey === 'T' && !!modified),
+        );
         if (clientKey) {
           runClientKey(clientKey);
           prefixMode.exit();
@@ -335,7 +352,6 @@ export function createKeyboardActor(
         // `prefix M-y` and `prefix C-o` are bindings of their own (a plugin's
         // `[[keys]]` among them): with Ctrl or Alt held the key is looked up
         // with them first, then bare as it always was.
-        const modified = event.ctrlKey || event.altKey ? prefix.get(formattedKey) : undefined;
         const bindingCommand = modified ?? prefix.get(bindingKey);
         if (bindingCommand) {
           const table = runBinding(bindingCommand);

@@ -29,7 +29,7 @@ export const connectionGlobalEvents = {
     actions: 'connection_createTab',
   },
   CONNECT_SERVER: {
-    actions: 'connection_connectServer',
+    actions: ['commandUi_closeSessionMenu', 'connection_connectServer'],
   },
   OWN_TMUX_OFFERED: { actions: 'connection_ownTmuxOffered' },
   ANSWER_OWN_TMUX_OFFER: { actions: 'connection_answerOwnTmuxOffer' },
@@ -38,10 +38,17 @@ export const connectionGlobalEvents = {
     actions: 'connection_reconnectNow',
   },
   DETACH_CLIENT: {
-    actions: 'connection_detachClient',
+    actions: ['commandUi_closeSessionMenu', 'connection_detachClient'],
   },
   // The palette's slice forgets a place it was on its way to in another session.
-  SWITCH_SESSION: { actions: ['connection_dropHeld', 'connection_switchSession', 'palette_leave'] },
+  SWITCH_SESSION: {
+    actions: [
+      'commandUi_closeSessionMenu',
+      'connection_dropHeld',
+      'connection_switchSession',
+      'palette_leave',
+    ],
+  },
   NEW_SESSION: { actions: 'connection_newSession' },
   KEYBINDINGS_RECEIVED: { actions: 'connection_keybindingsReceived' },
 } as const;

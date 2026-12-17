@@ -7,14 +7,14 @@ The left sidebar lists the attached session's tabs and panes. Each pane row show
 | What               | Mouse                                                         | Key                                       |
 | ------------------ | ------------------------------------------------------------- | ----------------------------------------- |
 | Peek               | rest the pointer on the closed sidebar's toggle in the header |                                           |
-| Open, then dock    | click the toggle                                              | `prefix s`, then `prefix s` again to dock |
+| Open, then dock    | click the toggle                                              | `prefix T` (toggle the tree)              |
 | Resize             | drag the column's inner edge                                  |                                           |
 | Close              |                                                               | `q` in the tree                           |
 | Move a pane or tab | drag a row                                                    |                                           |
 
 A **peek** slides the column in over your panes for a moment. It goes away when the pointer leaves. Your panes keep their size, so tmux re-tiles nothing. A click on the toggle docks it. Peek is mouse only, and a tap on a phone docks it.
 
-A **docked** sidebar sits beside the panes and tmux re-tiles them into the room left. Pressing `prefix s` while it is open docks it, and again frees it. Your dragged width is remembered and survives a reload.
+A **docked** sidebar sits beside the panes and tmux re-tiles them into the room left. Press `prefix T` again to close it. Your dragged width is remembered and survives a reload.
 
 Inside the tree, `j` and `k` move, `Enter` goes to the row, `l` hands the keyboard back to the panes and `q` closes the column. `Escape` is not used, so a program in a sidebar can have it.
 
@@ -27,11 +27,11 @@ tmuxy widget tree
 
 ### Switch session from the tree
 
-Click the session's title at the top of the tree. A dropdown lists the sessions on the server, with a box to filter as you type. The desktop app also lists other servers and a way to connect to one. See [[Tabs and Sessions]].
+Press `prefix s` anywhere in the terminal or click the session's title at the top of the tree. A dropdown lists the sessions on the server, with a box to filter as you type. The desktop app also lists other servers and a way to connect to one. See [[Tabs and Sessions]].
 
 ## The right sidebar
 
-`prefix S` opens a right sidebar that holds a real shell. It starts in the current pane's directory. Press `prefix S` again to dock it, and once more to free it.
+`prefix S` opens a right sidebar that holds a real shell. It starts in the current pane's directory. Press `prefix S` again to hide it.
 
 Closing it hides the column and keeps the shell running. Open it again and the shell is still there. Use it for a long-running command you want beside your work, such as a build or a log tail.
 

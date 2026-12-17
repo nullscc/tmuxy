@@ -293,6 +293,7 @@ export const CORE_ACTIONS = {
     scope: 'none',
     menu: 'session-kill',
   },
+  'core.session.picker': { title: 'Open Session List', scope: 'none' },
   'core.session.switch': {
     title: 'Switch to Session',
     scope: 'none',

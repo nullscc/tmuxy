@@ -38,7 +38,7 @@ Zellij's defaults use `Ctrl` to enter a mode and `Alt` for shortcuts. tmuxy uses
 | Show or hide floats | `Alt f`                              | a float closes with `Esc`, its ✕ or a click on the backdrop |
 | New tab             | the `NewTab` action                  | `prefix c`                                                  |
 | Fullscreen the pane | the `ToggleFocusFullscreen` action   | `prefix z`                                                  |
-| Session mode        | `Ctrl o`                             | `prefix g` (go to), `prefix s` (tree)                       |
+| Session mode        | `Ctrl o`                             | `prefix g` (go to), `prefix s` (sessions)                       |
 | Rename the session  | `Ctrl o` then `r`                    | Session menu, Rename Session                                |
 | Lock the keys       | `Ctrl g`                             | none                                                        |
 

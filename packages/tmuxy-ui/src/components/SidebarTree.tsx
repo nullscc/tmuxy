@@ -169,7 +169,7 @@ export const SidebarTree = memo(function SidebarTree({
     const handler = (e: KeyboardEvent) => {
       // After the prefix, or in a sticky table (PANE, TAB), a key is a
       // binding's, not the tree's: `prefix p` then `j` moves panes even
-      // with the column focused. In a repeat window (`prefix s` then `s`)
+      // with the column focused. In a repeat window
       // only the repeated key is; anything else is the tree's again.
       if (bindingOwnsKey(e.key)) return;
       // A key typed into a text box (a tab being renamed, the session

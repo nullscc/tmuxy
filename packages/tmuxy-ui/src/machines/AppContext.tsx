@@ -74,11 +74,8 @@ export function AppProvider({
     };
   });
 
-  const actorRef = useActorRef(
-    appMachine.provide({
-      actors,
-    }),
-  );
+  const guards = config?.isDemo ? { sessionMenuAvailable: () => false } : {};
+  const actorRef = useActorRef(appMachine.provide({ actors, guards }));
 
   // Tap `send` so the action tracer sees every dispatched event.
   useMemo(() => {

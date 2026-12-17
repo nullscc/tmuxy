@@ -397,23 +397,58 @@ describe('keyboardActor — sticky key tables and the sidebar keys', () => {
     expect(tableChanges(events)).toEqual(['pane', null, 'pane', null]);
   });
 
-  it('prefix s toggles the left column once, and the next s is typed like any key', () => {
+  it('prefix+s picks sessions; bare s goes to tmux', () => {
     const { events, set } = spawnWithLiveContext(pid('%1'));
-    set({ keybindings });
-    const toggles = () => events.filter((e) => e.type === 'TOGGLE_SIDEBAR');
-
-    pressKey({ key: 'a', ctrlKey: true });
+    set({ keybindings: { ...keybindings, prefix_key: 'C-b' } });
+    pressKey({ key: 'b', ctrlKey: true });
     pressKey({ key: 's' });
-    expect(toggles()).toEqual([{ type: 'TOGGLE_SIDEBAR', side: 'left' }]);
-
+    const opens = () => events.filter((e) => e.type === 'TOGGLE_SESSION_MENU');
+    expect(opens()).toEqual([{ type: 'TOGGLE_SESSION_MENU', trigger: 'keyboard' }]);
     pressKey({ key: 's' });
     expect(lastSendCommand(events)).toBe("send-keys -t %1 -l -- 's'");
-    expect(toggles()).toHaveLength(1);
+    expect(opens()).toHaveLength(1);
+  });
 
-    pressKey({ key: 'a', ctrlKey: true });
-    pressKey({ key: 's' });
+  it('T opens tree, S opens dock; explicit bindings win', () => {
+    const { events, set } = spawnWithLiveContext(pid('%1'));
+    const prefix = () => pressKey({ key: 'a', ctrlKey: true });
+    const toggles = () => events.filter((e) => e.type === 'TOGGLE_SIDEBAR');
+    set({ keybindings });
+
+    prefix();
+    pressKey({ key: 'T', shiftKey: true });
+    prefix();
+    pressKey({ key: 'S', shiftKey: true });
+    expect(toggles()).toEqual([
+      { type: 'TOGGLE_SIDEBAR', side: 'left' },
+      { type: 'TOGGLE_SIDEBAR', side: 'right' },
+    ]);
+
+    set({
+      keybindings: {
+        ...keybindings,
+        prefix_bindings: [{ key: 'M-t', command: 'display-message modified', description: '' }],
+      },
+    });
+    for (const modifier of [{ altKey: true }, { metaKey: true }]) {
+      const sent = sendCommands(events).length;
+      prefix();
+      pressKey({ key: 'T', shiftKey: true, ...modifier });
+      expect(sendCommands(events)).toHaveLength(sent + 1);
+      expect(lastSendCommand(events)).toContain('display-message modified');
+      expect(toggles()).toHaveLength(2);
+    }
+
+    set({
+      keybindings: {
+        ...keybindings,
+        prefix_bindings: [{ key: 'T', command: 'display-message plain', description: '' }],
+      },
+    });
+    prefix();
+    pressKey({ key: 'T', shiftKey: true });
+    expect(lastSendCommand(events)).toContain('display-message plain');
     expect(toggles()).toHaveLength(2);
-    expect(sendCommands(events)).not.toContain('send-keys -t %1 C-a');
   });
 });
 

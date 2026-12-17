@@ -18,6 +18,7 @@ import { TabOverview } from './components/TabOverview';
 import { GestureStage } from './components/gestures/GestureStage';
 import { ConnectionOverlay, type ConnectionOverlayMode } from './components/ConnectionOverlay';
 import { SessionList } from './components/SessionList';
+import { KeyboardSessionMenu } from './components/SessionMenu';
 import { useAppSelector, useAppSend, useAppState, useAppConfig } from './machines/appHooks';
 import {
   selectPreviewPanes,
@@ -300,6 +301,7 @@ function App({ renderTabline }: { renderTabline?: RenderTabline } = {}) {
       {phone && <div className="edge-band edge-band-top" aria-hidden="true" />}
       {phone && <div className="edge-band edge-band-bottom" aria-hidden="true" />}
       {showLayout && <CommandPalette />}
+      <KeyboardSessionMenu />
       <Snackbar />
       <SmoothCursor />
       {latencyTracker.isEnabled() && <PerfHud />}

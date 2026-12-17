@@ -46,6 +46,7 @@ export function splitTableSwitch(command: string): {
  */
 export type ClientKeyAction = Extract<
   CoreActionId,
+  | 'core.session.picker'
   | 'core.sidebar.left.toggle'
   | 'core.sidebar.right.toggle'
   | 'core.overview.toggle'
@@ -60,7 +61,8 @@ export type ClientKeyAction = Extract<
 
 export const CLIENT_KEYS: Record<string, Record<string, ClientKeyAction>> = {
   prefix: {
-    s: 'core.sidebar.left.toggle',
+    s: 'core.session.picker',
+    T: 'core.sidebar.left.toggle',
     S: 'core.sidebar.right.toggle',
     w: 'core.overview.toggle',
     '?': 'core.keys.toggle',
@@ -78,6 +80,7 @@ export const CLIENT_KEYS: Record<string, Record<string, ClientKeyAction>> = {
  * key only while the table has none.
  */
 const YIELDING_CLIENT_KEYS: ReadonlySet<CoreActionId> = new Set([
+  'core.sidebar.left.toggle',
   'core.activity.toggle',
   'core.activity.most-urgent',
   'core.palette.open',

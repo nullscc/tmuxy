@@ -151,14 +151,14 @@ async function sendPrefixCommand(page, key, options = {}) {
 }
 
 /**
- * Open a sidebar column with its key: `prefix s` for the tree (left),
+ * Open a sidebar column with its key: `prefix T` for the tree (left),
  * `prefix S` for the pinned terminal (right). It opens docked beside the grid.
  * A column already open is left as it is, since the key would close it.
  */
 async function openSidebarKeyboard(page, side) {
   if (await sidebarShown(page, side)) return;
   await sendTmuxPrefix(page);
-  await page.keyboard.press(side === 'left' ? 's' : 'Shift+S');
+  await page.keyboard.press(side === 'left' ? 'Shift+T' : 'Shift+S');
   await waitForPrefixConsumed(page);
 }
 

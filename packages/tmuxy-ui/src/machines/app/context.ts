@@ -102,7 +102,6 @@ export const FIELD_OWNERS = {
   floatPanes: 'groupsAndFloats',
 
   keyboardOwner: 'keyboard',
-  paneLines: 'keyboard',
 
   sidebars: 'sidebars',
   sidebarColsPreview: 'sidebars',
@@ -128,6 +127,7 @@ export const FIELD_OWNERS = {
   prefixRepeatOnly: 'commandUi',
   keyTable: 'commandUi',
   keysViewOpen: 'commandUi',
+  sessionMenu: 'commandUi',
   pendingClose: 'commandUi',
   renamingPaneId: 'commandUi',
 
@@ -224,7 +224,6 @@ export function createInitialContext(): AppMachineContext {
     ownTmuxNotice: null,
     floatPanes: {},
     keyboardOwner: { kind: 'panes' },
-    paneLines: {},
     sidebars: {
       left: { open: false, starting: false, startFailed: false },
       right: { open: false, starting: false, startFailed: false },
@@ -279,6 +278,7 @@ export function createInitialContext(): AppMachineContext {
     prefixRepeatOnly: null,
     keyTable: null,
     keysViewOpen: false,
+    sessionMenu: null,
     activityOpen: false,
     activityRows: [],
     pendingClose: null,

@@ -28,6 +28,8 @@ export interface StatusScope {
   readonly sessionName: string;
   /** Open the session switcher under the area that holds `item`; absent in the demo. */
   readonly onSwitcher?: (item: HTMLElement) => void;
+  /** The actual open trigger, distinct from the area used for positioning. */
+  readonly switcherTrigger?: HTMLElement | null;
 }
 
 export interface BuiltinProps {
@@ -151,6 +153,9 @@ function SwitcherSegment({
     <span
       className={`${className}${open ? ' statusline-clickable' : ''}`}
       onClick={open ? (e) => open(e.currentTarget) : undefined}
+      onPointerDown={(event) => {
+        if (scope.switcherTrigger === event.currentTarget) event.preventDefault();
+      }}
       {...attrs}
     >
       {text}

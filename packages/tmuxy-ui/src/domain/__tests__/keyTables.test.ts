@@ -31,7 +31,8 @@ describe('splitTableSwitch', () => {
 
 describe('clientKeyFor', () => {
   it('answers the keys the client has always taken, bound in tmux or not', () => {
-    expect(clientKeyFor('prefix', 's', true)).toBe('core.sidebar.left.toggle');
+    expect(clientKeyFor('prefix', 's', true)).toBe('core.session.picker');
+    expect(clientKeyFor('prefix', 'S', false)).toBe('core.sidebar.right.toggle');
     expect(clientKeyFor('prefix', 'w', false)).toBe('core.overview.toggle');
     expect(clientKeyFor('tab', 'o', true)).toBe('core.overview.toggle');
   });
@@ -41,6 +42,13 @@ describe('clientKeyFor', () => {
     expect(clientKeyFor('prefix', 'g', false)).toBe('core.palette.go-to');
     expect(clientKeyFor('prefix', 'P', true)).toBeUndefined();
     expect(clientKeyFor('prefix', 'g', true)).toBeUndefined();
+  });
+
+  it('opens the tree on T unless tmux owns it, and leaves PANE s/S alone', () => {
+    expect(clientKeyFor('prefix', 'T', false)).toBe('core.sidebar.left.toggle');
+    expect(clientKeyFor('prefix', 'T', true)).toBeUndefined();
+    expect(clientKeyFor('pane', 's', true)).toBeUndefined();
+    expect(clientKeyFor('pane', 'S', true)).toBeUndefined();
   });
 
   it('has nothing for a key or a table the client does not answer', () => {

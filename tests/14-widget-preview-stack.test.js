@@ -78,7 +78,7 @@ describeE2E('Scenario: a preview in a pane stack', {}, (ctx) => {
     }, previewId);
 
     if (!(await sidebarShown(page, 'left'))) {
-      await pressPrefixed(page, 's');
+      await pressPrefixed(page, 'Shift+T');
     }
 
     // The shell's header, clicked: its row expands and the preview's
@@ -165,7 +165,7 @@ describeE2E('Scenario: a preview in a pane stack', {}, (ctx) => {
     await page.reload();
     await waitForShellPrompt(page);
     if (!(await sidebarShown(page, 'left'))) {
-      await pressPrefixed(page, 's');
+      await pressPrefixed(page, 'Shift+T');
     }
     await waitForCondition(
       page,

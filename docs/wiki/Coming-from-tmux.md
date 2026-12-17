@@ -82,7 +82,7 @@ Other things to know:
 - `prefix p` is PANE mode here, not previous window. Use `Ctrl+Tab`, `Ctrl+Shift+Tab`, or `prefix t` then `h` or `l`.
 - `Ctrl+h`, `Ctrl+j`, `Ctrl+k` and `Ctrl+l` are bound at the root. A program in the pane does not get them. Give them back with `unbind -n C-h` (and `j`, `k`, `l`) in `tmuxy.conf`.
 - Windows and panes start at 1. Copy mode and the status line use vi keys. Windows renumber when one closes.
-- `prefix s`, `S`, `g`, `P` and `?` belong to the tmuxy client (tree, dock, go to, palette, key list).
+- `prefix s`, `T`, `S`, `g`, `P` and `?` belong to the tmuxy client (session list, tree, dock, go to, palette, key list).
 
 ## Words: tmux to tmuxy
 
@@ -92,7 +92,7 @@ Other things to know:
 | session         | session                                              |
 | pane            | pane                                                 |
 | `display-popup` | float                                                |
-| `choose-tree`   | the tree sidebar (`prefix s`)                        |
+| `choose-tree`   | the session list (`prefix s`) or tree sidebar (`prefix T`)                        |
 | status line     | status line (tmuxy draws it)                         |
 | key table       | mode (PANE, TAB)                                     |
 | client          | the app or the browser tab                           |

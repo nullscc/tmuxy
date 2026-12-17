@@ -9,7 +9,12 @@ import type { KeyBindings } from '../domain/wire';
 import { renameWindowPrompt, TmuxOp, type PaneDirection } from '../domain/commands';
 import { script } from '../domain/commandHelpers';
 import { formatKey, tableKeysFor } from '../domain/keyLabels';
-import { CLIENT_KEYS, splitTableSwitch, TAB_POSITION_CHORDS } from '../domain/keyTables';
+import {
+  CLIENT_KEYS,
+  clientKeyFor,
+  splitTableSwitch,
+  TAB_POSITION_CHORDS,
+} from '../domain/keyTables';
 import type { CoreActionId } from '../domain/actions/registry';
 import { tabPosition } from '../domain/store/parseCommand';
 
@@ -36,11 +41,15 @@ const bound =
 
 const client =
   (...actions: CoreActionId[]): HintSpec['keys'] =>
-  (_, table) =>
-    actions.map(
-      (action) =>
-        Object.entries(CLIENT_KEYS[table] ?? {}).find(([, bound]) => bound === action)?.[0],
+  (keybindings, table) => {
+    const bindings = table === 'prefix' ? keybindings.prefix_bindings : keybindings.tables[table];
+    return actions.map((action) =>
+      Object.keys(CLIENT_KEYS[table] ?? {}).find(
+        (key) =>
+          clientKeyFor(table, key, !!bindings?.some((binding) => binding.key === key)) === action,
+      ),
     );
+  };
 
 const entering =
   (target: string): HintSpec['keys'] =>
@@ -70,9 +79,13 @@ const SPLITS = [
 const MODE_HINTS: Readonly<Record<string, readonly HintSpec[]>> = {
   prefix: [
     { keys: bound(...SPLITS), label: 'split' },
-    { keys: bound(TmuxOp.NewWindow()), label: 'new tab' },
-    { keys: entering('pane'), label: 'pane' },
-    { keys: entering('tab'), label: 'tab' },
+    { keys: bound(TmuxOp.NewWindow()), label: 'new' },
+    {
+      keys: (kb, table) => [...entering('pane')(kb, table), ...entering('tab')(kb, table)],
+      label: 'modes',
+      joined: '/',
+    },
+    { keys: client('core.session.picker'), label: 'sessions' },
     {
       keys: client('core.sidebar.left.toggle', 'core.sidebar.right.toggle'),
       label: 'sidebars',

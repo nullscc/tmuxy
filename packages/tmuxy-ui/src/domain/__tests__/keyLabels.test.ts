@@ -107,7 +107,8 @@ describe('keys in every table', () => {
   });
 
   it("names the client's own keys from its table, or its chord", () => {
-    expect(clientKeyHint(MODES, 'core.sidebar.left.toggle')).toBe('ctrl+a s');
+    expect(clientKeyHint(MODES, 'core.session.picker')).toBe('ctrl+a s');
+    expect(clientKeyHint(MODES, 'core.sidebar.left.toggle')).toBe('ctrl+a T');
     expect(clientKeyHint(MODES, 'core.sidebar.right.toggle')).toBe('ctrl+a S');
     expect(clientKeyHint(MODES, 'core.tab.move-left')).toBe('ctrl+a t <');
     expect(clientKeyHint(null, 'core.overview.toggle')).toBe('ctrl+0');
@@ -125,14 +126,16 @@ describe('keys in every table', () => {
     };
     expect(clientKeyHint(owned, 'core.activity.toggle')).toBeUndefined();
     // The older client keys are tmuxy's own defaults, and keep their hint.
-    const sidebar: KeyBindings = {
+    const sessions: KeyBindings = {
       ...MODES,
       prefix_bindings: [
         ...MODES.prefix_bindings,
-        { key: 's', command: 'list-keys', description: '' },
+        { key: 's', command: 'choose-tree', description: '' },
+        { key: 'T', command: 'list-keys', description: '' },
       ],
     };
-    expect(clientKeyHint(sidebar, 'core.sidebar.left.toggle')).toBe('ctrl+a s');
+    expect(clientKeyHint(sessions, 'core.session.picker')).toBe('ctrl+a s');
+    expect(clientKeyHint(sessions, 'core.sidebar.left.toggle')).toBeUndefined();
   });
 
   it('names the go-to key only while the key is not bound to something else', () => {

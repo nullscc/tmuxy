@@ -92,6 +92,7 @@ const RUNS: Record<Exclude<CoreActionId, OpActionId>, RunBuilder> = {
   }),
   'core.session.detach': send({ type: 'DETACH_CLIENT' }),
   'core.session.kill': local({ verb: 'confirm-kill-session' }),
+  'core.session.picker': send({ type: 'TOGGLE_SESSION_MENU', trigger: 'keyboard' }),
   // A `switch-client`: a change to this client alone, which is why a viewer
   // may do it as freely as a writer.
   'core.session.switch': event((_t, a) => ({

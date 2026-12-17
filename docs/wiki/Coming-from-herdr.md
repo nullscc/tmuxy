@@ -40,7 +40,7 @@ herdr's prefix is `ctrl+b`. Defaults below come from its docs. Press `prefix+?` 
 | Resize                  | `prefix+r` (resize mode) | `prefix H` `J` `K` `L`                 |
 | Zoom a pane             | `prefix+z`               | `prefix z`                             |
 | New workspace           | `prefix+shift+n`         | `tmuxy session new`, or Session menu   |
-| Jump between workspaces | `prefix+w`               | `prefix g`, or the tree (`prefix s`)   |
+| Jump between workspaces | `prefix+w`               | `prefix g`, or the session list (`prefix s`)   |
 | Detach                  | `prefix+q`               | Session menu, Detach Session (desktop) |
 | Show all keys           | `prefix+?`               | `prefix ?`                             |
 

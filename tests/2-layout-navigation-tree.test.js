@@ -19,7 +19,7 @@ const { tmuxPanes } = require('./helpers/tmux-read');
 // ==================== Scenario 6d: Sidebar Tree View ====================
 
 describeE2E('Scenario 6d: Sidebar Tree View', {}, (ctx) => {
-  test('prefix t opens fixed sidebar → tree shows tabs/panes → focus + Enter activates a tab and hands it the keyboard → l blurs → q closes', async () => {
+  test('prefix T opens fixed sidebar → tree shows tabs/panes → focus + Enter activates a tab and hands it the keyboard → l blurs → q closes', async () => {
     await ctx.setupPage();
 
     // The first window — we'll switch back to it via the tree later. Captured
@@ -84,7 +84,7 @@ describeE2E('Scenario 6d: Sidebar Tree View', {}, (ctx) => {
     await ctx.session.runAsOperator(`set-option -q -p -t ${ctx.session.name} allow-set-title off`);
     await ctx.session.runCommand(`select-pane -t ${ctx.session.name} -T '${longTitle}'`);
 
-    // Step 1: Open the sidebar via the real keybinding (prefix s).
+    // Step 1: Open the sidebar via the real keybinding (prefix T).
     await openSidebarKeyboard(ctx.page, 'left');
 
     // Step 2: The FIXED sidebar column appears docked at the left edge (it is

@@ -17,6 +17,7 @@ import { useAppSelector } from '../machines/appHooks';
 import { selectAnimationsAllowed } from '../machines/selectors/ui';
 import { surfacePortalTarget, useFloatingSurface } from './floating/useFloatingSurface';
 import { useMenuDispatch } from './menus/SpecMenu';
+import { useSessionMenu } from './useSessionMenu';
 import { SessionPicker, type SwitcherItem } from './SessionPicker';
 
 /** The open state handed to `useFloatingSurface`: one value, so its key never changes. */
@@ -29,7 +30,7 @@ interface SessionMenuProps {
    */
   // `useRef<T>(null)` yields `RefObject<T | null>`; the dropdown reads
   // `.current` only once it is open, by which point React has attached it.
-  anchorRef: React.RefObject<HTMLElement | null>;
+  anchorRef?: React.RefObject<HTMLElement | null>;
   onClose: () => void;
 }
 
@@ -44,7 +45,9 @@ export function SessionMenu({ anchorRef, onClose }: SessionMenuProps) {
   const { ref, shown, reposition } = useFloatingSurface<typeof OPEN>({
     id: 'session-menu',
     content: OPEN,
-    anchor: { kind: 'element', element: anchorRef.current },
+    anchor: anchorRef
+      ? { kind: 'element', element: anchorRef.current }
+      : { kind: 'point', x: window.innerWidth / 3, y: window.innerHeight / 6 },
     placement: { align: 'start' },
     animated: animations,
     onDismiss: () => closeRef.current(),
@@ -75,7 +78,7 @@ export function SessionMenu({ anchorRef, onClose }: SessionMenuProps) {
     if (!shown) return;
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null;
-      if (!target || ref.current?.contains(target) || anchorRef.current?.contains(target)) return;
+      if (!target || ref.current?.contains(target) || anchorRef?.current?.contains(target)) return;
       closeRef.current();
     };
     document.addEventListener('pointerdown', onPointerDown, true);
@@ -103,9 +106,17 @@ export function SessionMenu({ anchorRef, onClose }: SessionMenuProps) {
       role="dialog"
       aria-label="Switch session"
       data-testid="session-switcher"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) closeRef.current();
+      }}
     >
       <SessionPicker onChoose={choose} onEscape={() => closeRef.current()} />
     </div>,
     surfacePortalTarget(),
   );
+}
+
+export function KeyboardSessionMenu() {
+  const { open, close } = useSessionMenu('keyboard');
+  return open ? <SessionMenu onClose={close} /> : null;
 }
