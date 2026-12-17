@@ -109,7 +109,7 @@ export function SidebarTreeRow({
         data-testid={`tree-tab-${row.window.id}`}
         onPointerDown={(e) => {
           if (e.button !== 0 || renamingWindowId === row.window.id) return;
-          if ((e.target as HTMLElement).closest('button')) return;
+          if ((e.target as HTMLElement).closest('.sidebar-tree-chevron')) return;
           tabReorder.handlePointerDown(e, row.window.id, tabIndex);
         }}
         onPointerMove={tabReorder.handlePointerMove}
@@ -178,7 +178,7 @@ export function SidebarTreeRow({
             }
           />
         ) : (
-          <span className="sidebar-tree-label">
+          <button type="button" className="sidebar-tree-label" tabIndex={-1}>
             <span className="sidebar-tree-name">
               {/* The tab strip's icon — or, in its place, what wants the
                   user. Work in progress shows on the pane rows, not twice. */}
@@ -195,7 +195,7 @@ export function SidebarTreeRow({
               {label}
             </span>
             <TabJumpHint position={row.position} />
-          </span>
+          </button>
         )}
         {row.collapsed && summary && summary.count > 0 && (
           <span className="sidebar-tree-count" aria-hidden="true">

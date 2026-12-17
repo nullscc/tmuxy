@@ -400,6 +400,76 @@ describe('keyboardActor — desktop IME', () => {
     expect(sendCommands(handle.events)).toEqual(["send-keys -t %3 -l -- '한글'"]);
   });
 
+  it('recovers plain text and Enter from an unfinished hidden-input composition', () => {
+    const input = mobileKeyboard.getMobileInput();
+    expect(input).not.toBeNull();
+    if (!input) return;
+    startComposition(input, ['u', 'us', 'use']);
+
+    // The editor resumed ordinary input without announcing the composition's end.
+    insertText(input, 'e');
+    mobileKeyboard
+      .getMobileInput()
+      ?.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
+
+    expect(sendCommands(handle.events)).toEqual([
+      "send-keys -t %3 -l -- 'e'",
+      'send-keys -t %3 Enter',
+    ]);
+  });
+
+  it('accepts a standalone IME commit which did not have a composition start', () => {
+    const input = mobileKeyboard.getMobileInput();
+    expect(input).not.toBeNull();
+    if (!input) return;
+    commitComposition(input, '你好');
+
+    expect(sendCommands(handle.events)).toEqual(["send-keys -t %3 -l -- '你好'"]);
+  });
+
+  it('ignores a late interrupted commit and accepts a new standalone one', () => {
+    const input = mobileKeyboard.getMobileInput();
+    expect(input).not.toBeNull();
+    if (!input) return;
+    startComposition(input, ['ㅎ']);
+    handle.set({ activePaneId: pid('%4') });
+    mobileKeyboard.focusKeyboardInput(pid('%4'));
+
+    insertText(input, 'x');
+    commitComposition(input, '한');
+    const replacement = mobileKeyboard.getMobileInput();
+    expect(replacement).not.toBe(input);
+    expect(document.activeElement).toBe(replacement);
+    if (!replacement) return;
+    commitComposition(replacement, '글');
+
+    expect(sendCommands(handle.events)).toEqual([
+      "send-keys -t %4 -l -- 'x'",
+      "send-keys -t %4 -l -- '글'",
+    ]);
+  });
+
+  it('cancels a pending hidden-input composition at a session switch', () => {
+    const input = mobileKeyboard.getMobileInput();
+    expect(input).not.toBeNull();
+    if (!input) return;
+    startComposition(input, ['ㅎ']);
+
+    handle.set({ sessionName: 'another-session', activePaneId: pid('%4') });
+    // The old editor can report a missing-end commit as ordinary insertText.
+    insertText(input, 'stale');
+    commitComposition(input, '한');
+    expect(sendCommands(handle.events)).toEqual([]);
+    const replacement = mobileKeyboard.getMobileInput();
+    expect(replacement).not.toBe(input);
+    expect(input.isConnected).toBe(false);
+    expect(document.activeElement).toBe(replacement);
+    if (!replacement) return;
+    insertText(replacement, 'x');
+
+    expect(sendCommands(handle.events)).toEqual(["send-keys -t %4 -l -- 'x'"]);
+  });
+
   it('commits hidden-input composition to the pane where composition started', () => {
     const input = mobileKeyboard.getMobileInput();
     expect(input).not.toBeNull();

@@ -208,10 +208,9 @@ describeE2E('Phone width (390px) with a touchscreen', { context: phoneContext(PH
       5000,
       'ctrl to let go after one key',
     );
-    // ⏎ from the key row runs the line.
+    // Enter on the phone keyboard runs the line.
     await typeOnVirtualKeyboard(ctx.page, 'echo CTRL_C_OK');
-    const enterKey = await keyRowKey('⏎');
-    await ctx.page.touchscreen.tap(enterKey.x, enterKey.y);
+    await ctx.page.keyboard.press('Enter');
     await waitForTerminalText(ctx.page, 'CTRL_C_OK', 15000, { notOnLineWith: 'echo CTRL' });
 
     // A tap on the terminal again puts the keyboard away, and the screen
@@ -381,10 +380,10 @@ describeE2E('Phone width (390px) with a touchscreen', { context: phoneContext(PH
       // A tap target below this is not reachable with a thumb.
       expect({ i, tall: row.height >= 18 }).toEqual({ i, tall: true });
     }
-    await ctx.page.touchscreen.tap(
-      rows[1].left + rows[1].width / 2,
-      rows[1].top + rows[1].height / 2,
-    );
+    // The icon at the start of the label is a selection target as well; tap
+    // it just beside the fold button without using a stale row coordinate.
+    const secondTab = ctx.page.getByTestId(`tree-tab-${strip[1].id}`);
+    await secondTab.locator('.sidebar-tree-tab-icon').tap();
     await waitForCondition(
       ctx.page,
       async () => {

@@ -21,7 +21,6 @@ const {
   swipeSidewaysPausing,
   boxOf,
   openPhoneSheet,
-  keyRowCentre,
   waitForPhoneGrid,
   typeOnVirtualKeyboard,
 } = require('./helpers/phone');
@@ -186,8 +185,7 @@ describeE2E(
       // what is left: what is typed shows there, in view, the cursor under it.
       await showKeyboard(ctx.page, 320);
       await typeOnVirtualKeyboard(ctx.page, 'echo DOCK_$((6*7))_TYPED');
-      const enter = await keyRowCentre(ctx.page, '⏎');
-      await ctx.page.touchscreen.tap(enter.x, enter.y);
+      await ctx.page.keyboard.press('Enter');
       await untilOver(
         (o) =>
           o.typedHit &&

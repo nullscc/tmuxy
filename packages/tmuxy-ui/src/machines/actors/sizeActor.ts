@@ -9,6 +9,7 @@ import { CHAR_HEIGHT } from '../../constants/layout';
 import type { CellMetrics } from '../../infra/dom/cellMetrics';
 import {
   PHONE_COLS,
+  PHONE_KEYBOARD_CLASS,
   PHONE_ROWS,
   phoneCell,
   phoneLandscapeCell,
@@ -16,6 +17,7 @@ import {
   rootFontPx,
 } from '../../infra/dom/phoneLayout';
 import { cancelScheduled, scheduleOnce } from '../../infra/generation';
+import { isMobileKeyboardOpen, isTouchDevice } from '../../infra/dom/mobileKeyboard';
 
 export type SizeActorEvent =
   | { type: 'OBSERVE_CONTAINER'; element: HTMLElement }
@@ -52,9 +54,45 @@ export interface SizeActorOptions {
   phoneLandscape?: boolean;
 }
 
+/** Observe the space between the phone chrome, independently of how many rows
+ * the pane container is drawing. A keyboard only clips that space temporarily. */
+function observePhoneFrame(element: HTMLElement, parent: AnyActorRef) {
+  const frame = element.closest('.phone-pty');
+  if (!frame) return null;
+  const root = element.ownerDocument.documentElement;
+  let lastWidth: number | undefined;
+  let lastHeight = -1;
+  let fullLayoutHeight = window.innerHeight;
+  let layoutKeyboard = false;
+  const observer = new ResizeObserver(([entry]) => {
+    if (!entry) return;
+    const { width, height: visible } = entry.contentRect;
+    const sameWidth = width === lastWidth;
+    // Chrome can resize the layout viewport as well as the visual viewport.
+    // Keep the earlier height through that contraction and the dismissal
+    // animation, even if tapping the menu has just moved focus.
+    const layoutHeight = window.innerHeight;
+    layoutKeyboard =
+      sameWidth &&
+      layoutHeight < fullLayoutHeight &&
+      (layoutKeyboard || (isTouchDevice() && isMobileKeyboardOpen()));
+    const keyboard = layoutKeyboard || root.classList.contains(PHONE_KEYBOARD_CLASS);
+    if (keyboard && sameWidth) return;
+    lastWidth = width;
+    fullLayoutHeight = layoutHeight;
+    const height = keyboard ? 0 : visible;
+    if (height === lastHeight) return;
+    lastHeight = height;
+    parent.send({ type: 'SET_PHONE_SCREEN_HEIGHT', height });
+  });
+  observer.observe(frame);
+  return observer;
+}
+
 export function createSizeActor(measureFn: MeasureFn, options: SizeActorOptions = {}) {
   return fromCallback<SizeActorEvent, SizeActorInput>(({ input, receive }) => {
     let containerObserver: ResizeObserver | null = null;
+    let phoneFrameObserver: ResizeObserver | null = null;
     // The app body (sidebar columns + pane grid). Its width is what the
     // docked/overlay decision must read: the pane container's own width already
     // depends on that decision, and deciding from it oscillates.
@@ -227,6 +265,8 @@ export function createSizeActor(measureFn: MeasureFn, options: SizeActorOptions 
           }
         });
         containerObserver.observe(event.element);
+        phoneFrameObserver?.disconnect();
+        phoneFrameObserver = observePhoneFrame(event.element, input.parent);
 
         bodyObserver?.disconnect();
         const body = event.element.closest('.app-body') ?? event.element.parentElement;
@@ -257,6 +297,7 @@ export function createSizeActor(measureFn: MeasureFn, options: SizeActorOptions 
       query?.removeEventListener('change', handlePhoneChange);
       cancelScheduled(resizeDebounce);
       containerObserver?.disconnect();
+      phoneFrameObserver?.disconnect();
       bodyObserver?.disconnect();
     };
   });

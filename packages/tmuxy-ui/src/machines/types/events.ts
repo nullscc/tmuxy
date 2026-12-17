@@ -357,7 +357,7 @@ export type AppMachineEvent =
    * session's name), and it is up. It has sent no state yet, and an idle
    * session never will on its own.
    */
-  | { type: 'TMUX_SESSION_SWITCHED' }
+  | { type: 'TMUX_SESSION_SWITCHED'; sessionName: string }
   /** Create a session and switch to it; `name` when the user typed one, else a made-up one. */
   | { type: 'NEW_SESSION'; name?: string }
   | { type: 'OPEN_CONNECT_FLOAT' }

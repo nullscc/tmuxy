@@ -52,7 +52,7 @@ describe('SWITCH_SESSION', () => {
     });
 
     actor.send({ type: 'SWITCH_SESSION', sessionName: 'other' });
-    actor.send({ type: 'TMUX_SESSION_SWITCHED' });
+    actor.send({ type: 'TMUX_SESSION_SWITCHED', sessionName: 'other' });
     expect(actor.getSnapshot().context.heldCommands).toEqual([]);
     expect(store.ops()).toEqual([]);
     actor.stop();
@@ -93,7 +93,7 @@ describe('TMUX_SESSION_SWITCHED', () => {
     expect(store.ops()).toEqual([]);
     tmux.received.length = 0;
 
-    actor.send({ type: 'TMUX_SESSION_SWITCHED' });
+    actor.send({ type: 'TMUX_SESSION_SWITCHED', sessionName: 'other' });
     actor.send({ type: 'DISPATCH_OP', op: key });
     expect(actor.getSnapshot().value).toBe('idle');
     expect(actor.getSnapshot().context).toMatchObject({
@@ -121,7 +121,7 @@ describe('TMUX_SESSION_SWITCHED', () => {
     expect(actor.getSnapshot().context.panes).toEqual([]);
     sent.length = 0;
 
-    actor.send({ type: 'TMUX_SESSION_SWITCHED' });
+    actor.send({ type: 'TMUX_SESSION_SWITCHED', sessionName: 'other' });
     expect(initialFetches(sent)).toEqual([{ type: 'FETCH_INITIAL_STATE', cols: 100, rows: 30 }]);
     actor.stop();
   });

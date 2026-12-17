@@ -256,6 +256,7 @@
       "kind": "submenu",
       "title": "Session",
       "items": [
+        "core.session.picker",
         "core.session.new",
         "core.session.rename",
         "core.session.detach",
@@ -636,6 +637,9 @@
       "kind": "action"
     },
     "core.session.new": {
+      "kind": "action"
+    },
+    "core.session.picker": {
       "kind": "action"
     },
     "core.session.rename": {

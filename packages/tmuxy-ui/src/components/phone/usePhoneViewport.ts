@@ -6,7 +6,8 @@
  * only the visual viewport — the part not under the keyboard — shrinks. So the
  * app follows the visual viewport: its size and offset go on the root as
  * `--app-height` / `--app-top` (standalone.css pins `#root` to them), and the
- * page is laid out in what the user can see.
+ * page is laid out in what the user can see. Chrome can also resize both
+ * viewports; then the layout height before typing reveals the keyboard.
  *
  * Installed on an iPhone with the status bar drawn over the page, iOS reports
  * the visible height — the visual viewport, `innerHeight`, `100dvh` — short by
@@ -17,11 +18,10 @@
 
 import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
 import { dot, TERMINAL_CURSOR } from '../../infra/dom/terminalDom';
-import { isMobileKeyboardOpen } from '../../infra/dom/mobileKeyboard';
+import { isMobileKeyboardOpen, isTouchDevice } from '../../infra/dom/mobileKeyboard';
+import { PHONE_KEYBOARD_CLASS } from '../../infra/dom/phoneLayout';
 
 const PHONE_CLASS = 'tmuxy-phone';
-/** On the root while a keyboard covers the page's bottom (the styles make way). */
-const KEYBOARD_CLASS = 'tmuxy-keyboard-up';
 /** A browser pinch keeps its own panning independently of the terminal's zoom. */
 const NATIVE_PINCH_CLASS = 'tmuxy-native-pinch';
 
@@ -42,10 +42,8 @@ export interface StandaloneHeights {
 /**
  * The height iOS leaves out of what it reports in an installed app whose
  * status bar is drawn over the page: the reported height falls short of the
- * screen's by the status bar's height, exactly. Only with the keyboard down —
- * a keyboard shrinks the visual viewport and nothing else, and what it leaves
- * is laid out as reported. A browser tab, and a keyboard that really resizes
- * the page (Android's), never match.
+ * screen's by the status bar's height, exactly. The caller applies this only
+ * with the keyboard down; when it is up the app uses the reported height.
  */
 export function standaloneShortfall(h: StandaloneHeights): number {
   if (!h.standalone || h.insetTop <= 0) return 0;
@@ -123,25 +121,40 @@ export function useVisualViewport(enabled: boolean): void {
     const standalone = window.matchMedia?.('(display-mode: standalone)').matches ?? false;
     let full = standalone ? measureProbe() : null;
     let pin: ViewportPin = { height: window.innerHeight, top: 0, keyboard: false };
+    let layoutWidth = window.innerWidth;
+    let fullLayoutHeight = window.innerHeight;
+    let layoutKeyboard = false;
     const update = () => {
       const scale = viewport?.scale ?? 1;
+      const { innerWidth, innerHeight } = window;
+      // Under resizes-content both viewports shrink together. Keep the
+      // pre-keyboard height through dismissal, even after the editor blurs.
+      layoutKeyboard =
+        innerWidth === layoutWidth &&
+        innerHeight < fullLayoutHeight - 1 &&
+        (layoutKeyboard ||
+          (isTouchDevice() && document.activeElement?.matches(':read-write') === true));
+      if (!layoutKeyboard) {
+        layoutWidth = innerWidth;
+        fullLayoutHeight = innerHeight;
+      }
       pin = pinViewport(
         {
-          height: viewport?.height ?? window.innerHeight,
+          height: viewport?.height ?? innerHeight,
           offsetTop: viewport?.offsetTop ?? 0,
           scale,
-          inner: window.innerHeight,
+          inner: fullLayoutHeight,
         },
         pin,
       );
       const visual = pin.height;
-      const shortfall = full
-        ? standaloneShortfall({ standalone, inner: window.innerHeight, visual, ...full })
-        : 0;
+      const shortfall =
+        full && !pin.keyboard
+          ? standaloneShortfall({ standalone, inner: innerHeight, visual, ...full })
+          : 0;
       root.style.setProperty('--app-height', `${visual + shortfall}px`);
       root.classList.toggle(NATIVE_PINCH_CLASS, isPinchZoomed(scale));
-      // A keyboard shrinks the visual viewport and nothing else.
-      root.classList.toggle(KEYBOARD_CLASS, pin.keyboard);
+      root.classList.toggle(PHONE_KEYBOARD_CLASS, pin.keyboard);
       root.style.setProperty('--app-top', `${pin.top}px`);
     };
     const rotated = () => {
@@ -156,7 +169,7 @@ export function useVisualViewport(enabled: boolean): void {
       viewport?.removeEventListener('resize', update);
       viewport?.removeEventListener('scroll', update);
       window.removeEventListener('resize', rotated);
-      root.classList.remove(PHONE_CLASS, KEYBOARD_CLASS, NATIVE_PINCH_CLASS);
+      root.classList.remove(PHONE_CLASS, PHONE_KEYBOARD_CLASS, NATIVE_PINCH_CLASS);
       root.style.removeProperty('--app-height');
       root.style.removeProperty('--app-top');
     };

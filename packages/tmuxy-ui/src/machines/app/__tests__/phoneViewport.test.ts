@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { recorder, startApp } from '../../../test/app';
 import { modelPane, modelUpdate, modelWindow } from '../../../test/model';
 import { pid, wid } from '../../../test/wire';
+import { placeholderPaneId, placeholderWindowId } from '../../../domain/ids';
 
 const pane = pid('%1');
 const otherPane = pid('%2');
@@ -24,6 +25,41 @@ const grid = (width: number, windowId = window, hiddenWidth = 120) =>
     { paneId: windowId === window ? pane : otherPane, windowId },
   );
 
+/** A single tab confirmed by the server in the named session. */
+const sessionGrid = (
+  sessionName: string,
+  paneId = otherPane,
+  windowId = otherWindow,
+  width = 120,
+) =>
+  modelUpdate(
+    [modelPane(paneId, windowId, { active: true, width })],
+    [modelWindow(windowId, 0, { active: true })],
+    { paneId, windowId },
+    { sessionName },
+  );
+
+function predictedTab(sessionName: string) {
+  const predicted = sessionGrid(
+    sessionName,
+    placeholderPaneId('new-tab'),
+    placeholderWindowId('new-tab'),
+  );
+  return {
+    ...predicted,
+    model: {
+      ...predicted.model,
+      committed: {
+        ...predicted.model.committed,
+        panes: [],
+        windows: [],
+        activePaneId: null,
+        activeWindowId: null,
+      },
+    },
+  };
+}
+
 function phone() {
   const tmux = recorder();
   const actor = startApp({
@@ -41,6 +77,7 @@ function phone() {
     charHeight: 13,
     gridFontSize: 7.9,
   });
+  actor.send({ type: 'SET_PHONE_SCREEN_HEIGHT', height: 749 });
   actor.send(grid(120));
   const state = () => actor.getSnapshot().context;
   const requests = () => tmux.received.filter((event) => event.type === 'SET_VIEWPORT_OWNER');
@@ -55,7 +92,12 @@ function phone() {
       error,
     });
   };
-  return { actor, state, requests, answer, doubleTap };
+  const usePhoneWidth = () => actor.send({ type: 'PHONE_SET_VIEWPORT_OWNER', claim: true });
+  const switchSession = (sessionName: string) =>
+    actor.send({ type: 'SWITCH_SESSION', sessionName });
+  const streamReady = (sessionName: string) =>
+    actor.send({ type: 'TMUX_SESSION_SWITCHED', sessionName });
+  return { actor, state, requests, answer, doubleTap, usePhoneWidth, switchSession, streamReady };
 }
 
 describe('phone viewport ownership', () => {
@@ -137,7 +179,7 @@ describe('phone viewport ownership', () => {
     const originalFont = state().gridFontSize;
     actor.send({ type: 'PHONE_SET_VIEWPORT_OWNER', claim: true });
     actor.send({ type: 'PHONE_SET_VIEWPORT_OWNER', claim: true });
-    expect(requests()).toMatchObject([{ windowId: window, size: { cols: 45, rows: 24 } }]);
+    expect(requests()).toMatchObject([{ windowId: window, size: { cols: 45, rows: 33 } }]);
 
     answer(0);
     expect(state().gridFontSize).toBe(originalFont);
@@ -145,6 +187,7 @@ describe('phone viewport ownership', () => {
     expect(state().gridFontSize).toBe(14);
     expect(state().charWidth * 45).toBeLessThanOrEqual(382);
     expect([state().targetCols, state().targetRows]).toEqual([80, 24]);
+    actor.send({ type: 'SET_PHONE_SCREEN_HEIGHT', height: 525 });
 
     actor.send(grid(120));
     expect(state().gridFontSize).toBe(originalFont);
@@ -155,6 +198,7 @@ describe('phone viewport ownership', () => {
     expect(requests()).toHaveLength(1);
 
     actor.send({ type: 'PHONE_SET_VIEWPORT_OWNER', claim: true });
+    expect(requests()[1]).toMatchObject({ windowId: window, size: { cols: 45, rows: 23 } });
     answer(1);
     actor.send(grid(45));
     expect(state().gridFontSize).toBe(14);
@@ -208,5 +252,115 @@ describe('phone viewport ownership', () => {
     expect(state().phoneZoom).toBe(2);
     expect(requests()).toHaveLength(1);
     actor.stop();
+  });
+});
+
+describe('phone width across sessions', () => {
+  it.each(['stream', 'model'] as const)(
+    'claims only after the new session is ready and confirmed (arrived first: %s)',
+    (first) => {
+      const { actor, answer, requests, state, streamReady, switchSession, usePhoneWidth } = phone();
+      onTestFinished(() => {
+        actor.stop();
+      });
+      usePhoneWidth();
+      answer(0);
+      const work = sessionGrid('work');
+      switchSession('work');
+
+      actor.send(grid(120)); // a late frame from the session we just left
+      actor.send(predictedTab('work'));
+      if (first === 'stream') {
+        streamReady('work');
+        actor.send(grid(120));
+        actor.send(predictedTab('work'));
+      } else {
+        actor.send(work);
+        streamReady('main'); // a stale acknowledgement must not arm this visit
+      }
+      expect(requests()).toHaveLength(1);
+      if (first === 'stream') actor.send(work);
+      else streamReady('work');
+      expect(requests()[1]).toMatchObject({ windowId: otherWindow, size: { cols: 45, rows: 33 } });
+
+      actor.send(work);
+      expect(requests()).toHaveLength(2);
+      answer(1);
+      actor.send(sessionGrid('work', otherPane, otherWindow, 45));
+      expect(state().gridFontSize).toBe(14);
+      actor.send(work); // native tmux widened the window while we watched
+      expect(state().gridFontSize).toBeLessThan(14);
+      expect(requests()).toHaveLength(2);
+    },
+  );
+
+  it('does not retry a protected window but still honors phone width on the next visit', () => {
+    const { actor, answer, requests, state, streamReady, switchSession, usePhoneWidth } = phone();
+    onTestFinished(() => {
+      actor.stop();
+    });
+    usePhoneWidth();
+    answer(0);
+    switchSession('fixed');
+    streamReady('fixed');
+    const fixed = sessionGrid('fixed');
+    actor.send(fixed);
+    expect(requests()[1]).toMatchObject({ windowId: otherWindow, size: { cols: 45 } });
+    answer(1, 'This window has manual sizing');
+    actor.send(fixed);
+    actor.send(fixed);
+    expect(state().gridFontSize).toBeLessThan(14);
+    expect(requests()).toHaveLength(2);
+
+    switchSession('main');
+    streamReady('main');
+    actor.send(grid(120));
+    expect(requests()[2]).toMatchObject({ windowId: window, size: { cols: 45 } });
+    answer(2);
+    actor.send(grid(45));
+    expect(state().gridFontSize).toBe(14);
+    expect(requests()).toHaveLength(3);
+  });
+
+  it('ignores a claim answered after the phone switched away again', () => {
+    const { actor, answer, requests, state, streamReady, switchSession, usePhoneWidth } = phone();
+    onTestFinished(() => {
+      actor.stop();
+    });
+    usePhoneWidth();
+    answer(0);
+    switchSession('work');
+    streamReady('work');
+    actor.send(sessionGrid('work'));
+    switchSession('main');
+    streamReady('main');
+    actor.send(grid(120));
+    expect(requests().slice(1)).toMatchObject([{ windowId: otherWindow }, { windowId: window }]);
+
+    answer(1, 'The old stream closed');
+    expect(state().notifications.map(({ text }) => text)).not.toContain('The old stream closed');
+    answer(2);
+    actor.send(grid(45));
+    expect(state().gridFontSize).toBe(14);
+    expect(requests()).toHaveLength(3);
+  });
+
+  it('stops taking phone width on session switches as soon as desktop width is chosen', () => {
+    const { actor, answer, requests, state, streamReady, switchSession, usePhoneWidth } = phone();
+    onTestFinished(() => {
+      actor.stop();
+    });
+    usePhoneWidth();
+    answer(0);
+    actor.send(grid(45));
+    actor.send({ type: 'PHONE_SET_VIEWPORT_OWNER', claim: false });
+    expect(requests()[1]).toMatchObject({ windowId: window, size: null });
+    switchSession('work');
+    streamReady('work');
+    actor.send(sessionGrid('work'));
+    // A release can finish after the stream switch; the choice is already made.
+    answer(1);
+    expect(state().gridFontSize).toBeLessThan(14);
+    expect(requests()).toHaveLength(2);
   });
 });

@@ -5,10 +5,12 @@
  */
 
 export const viewportGlobalEvents = {
-  SET_CHAR_SIZE: { actions: ['viewport_setCharSize', 'viewport_announceCellSize'] },
+  SET_CHAR_SIZE: {
+    actions: ['viewport_setCharSize', 'viewport_announceCellSize', 'phone_applyArrival'],
+  },
   REFIT_GRID: { actions: ['viewport_refitGrid', 'viewport_announceCellSize'] },
   CELL_SIZE_UNCLAIMED: { actions: 'viewport_unclaimCellSize' },
-  SET_PHONE_LAYOUT: { actions: 'viewport_setPhoneLayout' },
+  SET_PHONE_LAYOUT: { actions: ['viewport_setPhoneLayout', 'phone_applyArrival'] },
   SET_TARGET_SIZE: { actions: 'viewport_setTargetSize' },
   CLIENT_SIZE_UNREPORTED: { actions: 'viewport_sizeUnreported' },
   SET_CONTAINER_SIZE: { actions: ['viewport_setContainerSize', 'viewport_announceCellSize'] },

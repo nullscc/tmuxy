@@ -8,6 +8,7 @@ export type PhoneEvent =
   | { type: 'SET_PHONE_MENU_OPEN'; open: boolean }
   | { type: 'SET_PHONE_BOTTOM_VIEW'; view: BottomView }
   | { type: 'SET_PHONE_DOCK_SIZE'; cols: number; rows: number }
+  | { type: 'SET_PHONE_SCREEN_HEIGHT'; height: number }
   | { type: 'PHONE_SET_VIEWPORT_OWNER'; claim: boolean }
   | {
       type: 'PHONE_VIEWPORT_OWNER_ANSWERED';

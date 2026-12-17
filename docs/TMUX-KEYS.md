@@ -25,6 +25,8 @@ What a pane reads on tmux 3.5 and later:
 
 With `CSI > 4 ; 1 m` tmux keeps the classic bytes for the keys that have them, so Ctrl+I stays TAB while Shift+Enter is still its own key.
 
+The built-in phone **⏎** key uses Alt+Enter for multiline input. Unlike Shift+Enter, Alt+Enter stays distinct from ordinary Return even if the program did not ask for extended keys. Codex uses Alt+Enter to insert a line break; the pane application still owns that chord.
+
 ## By tmux version
 
 | | 3.2 to 3.4 | 3.5 and later |

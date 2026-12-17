@@ -2,7 +2,7 @@
  * KeyRow — the keys a phone keyboard has no key for, in even rows of six
  * under the terminal, so each key is as wide as the screen allows. The keys
  * are the area `phone.keys` (`domain/ui/phoneAreas.ts`, `rowKeys.ts`): by
- * default esc, tab, ctrl, alt, the prefix, ⌨, the arrows, enter and the mic,
+ * default esc, tab, ctrl, alt, the prefix, ⌨, the arrows, newline and the mic,
  * each a `core.phone.key.*` item; an action the layout adds runs as a bar's
  * button does. An empty area draws no row.
  *
@@ -88,6 +88,10 @@ function arrowAt(x: number, y: number): string | null {
   return el?.getAttribute('data-arrow') ?? null;
 }
 
+function isNewlineKey(k: RowKey): boolean {
+  return k.id === 'core.phone.key.enter' && k.press?.kind === 'key' && k.press.key === 'Enter';
+}
+
 export const KeyRow = memo(function KeyRow() {
   const rowRef = useRef<HTMLDivElement>(null);
   // A touch presses on pointerup; the click it may still raise is that press's.
@@ -144,6 +148,8 @@ export const KeyRow = memo(function KeyRow() {
       case 'mic':
         return dictation.toggle();
       case 'key':
+        // Alt+Enter stays distinct from plain Enter even on a classic terminal.
+        if (isNewlineKey(k)) return pressChord({ key: 'Enter', altKey: true });
         return pressKey(p.key);
     }
   };
@@ -232,7 +238,7 @@ export const KeyRow = memo(function KeyRow() {
             key={k.id}
             type="button"
             className={`key-row-key${pressed ? ' is-latched' : ''}${locked ? ' is-locked' : ''}`}
-            aria-label={rowKeyName(k, prefixKey)}
+            aria-label={isNewlineKey(k) ? 'Insert newline' : rowKeyName(k, prefixKey)}
             aria-pressed={pressed ?? undefined}
             data-key-row={k.label}
             data-item={k.id}

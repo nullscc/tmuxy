@@ -112,4 +112,10 @@ html.tmuxy-phone.tmuxy-keyboard-up #root {
     bottom: 0;
     height: max(env(safe-area-inset-bottom, 0px), 11px);
   }
+
+  /* The keyboard takes over the bottom edge; leave the keys hit-testable
+     down to its boundary when the browser also shrinks the layout viewport. */
+  html.tmuxy-phone.tmuxy-keyboard-up .edge-band-bottom {
+    display: none;
+  }
 }

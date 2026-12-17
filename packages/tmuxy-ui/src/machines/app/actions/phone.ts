@@ -20,16 +20,70 @@ import {
   shownPhoneView,
 } from '../../../domain/ui/phoneAreas';
 import { assign, sendTo } from 'xstate';
-import { act, type EnqueueAction } from '../actionTypes';
+import { act, assignCtx, type Ctx, type EnqueueAction, type Evt } from '../actionTypes';
 import { selectRightSidebarPane } from '../../selectors/panesAndSidebars';
 import { phoneShowsReadableGrid, releaseKeyboard } from '../helpers';
 import { savePhoneZoomPref } from '../../../infra/prefs';
-import { readablePhoneGrid } from '../../../infra/dom/phoneLayout';
+import { readablePhoneViewport } from '../../../infra/dom/phoneLayout';
+import { isWindowId, type WindowId } from '../../../domain/ids';
+import type { ViewportOwnerCall } from '../../actors/viewportOwnerCall';
 
 /** A real width takes the place of the transform used by the overview. */
 function resetPhoneScale(enqueue: EnqueueAction): void {
   savePhoneZoomPref(1);
   enqueue(assign({ phoneZoom: 1, phoneZoomAt: null }));
+}
+
+function requestPhoneWidth(
+  enqueue: EnqueueAction,
+  windowId: WindowId,
+  size: ViewportOwnerCall['size'],
+): void {
+  const requestId = Symbol();
+  enqueue(assign({ phoneViewportPending: requestId }));
+  enqueue(sendTo('tmux', { type: 'SET_VIEWPORT_OWNER' as const, requestId, windowId, size }));
+}
+
+type Arrival = NonNullable<Ctx['phoneWidthArrival']>;
+
+function readArrival(arrival: Arrival, event: Evt): Arrival {
+  if (event.type === 'TMUX_SESSION_SWITCHED' && event.sessionName === arrival.sessionName) {
+    return arrival.opened ? arrival : { ...arrival, opened: true };
+  }
+  if (event.type !== 'TMUX_MODEL_UPDATE') return arrival;
+  // Committed state identifies the session and tab, including when its first
+  // frame reaches the app before the switching promise answers.
+  const server = event.model.committed;
+  if (server.sessionName !== arrival.sessionName) return arrival;
+  const target = arrival.destination;
+  const id = target && server.windows.some((w) => w.id === target) ? target : server.activeWindowId;
+  const windowId =
+    id === server.activeWindowId &&
+    isWindowId(id) &&
+    server.windows.some((w) => w.id === id && w.windowType === 'tab') &&
+    server.panes.some((p) => p.windowId === id)
+      ? id
+      : null;
+  return windowId === arrival.windowId ? arrival : { ...arrival, windowId };
+}
+
+function claimOnArrival(context: Ctx, arrival: Arrival, enqueue: EnqueueAction): boolean {
+  const { windowId } = arrival;
+  if (
+    !arrival.opened ||
+    !context.phoneLayout ||
+    !context.connected ||
+    !windowId ||
+    context.activeWindowId !== windowId
+  )
+    return false;
+  const size = readablePhoneViewport(context.measuredCell, context.phoneScreenHeight);
+  if (!size) return false;
+  // Only one request per deliberate switch, even if the server refuses it
+  // or a desktop later takes the window back.
+  enqueue(assign({ phoneWidthArrival: null }));
+  requestPhoneWidth(enqueue, windowId, size);
+  return true;
 }
 
 export const phoneActions = {
@@ -69,28 +123,53 @@ export const phoneActions = {
     if (!context.phoneLandscape) releaseKeyboard(enqueue, 'right');
   }),
 
+  phone_setScreenHeight: assignCtx(({ event }) =>
+    event.type === 'SET_PHONE_SCREEN_HEIGHT' ? { phoneScreenHeight: event.height } : {},
+  ),
+
+  phone_followSession: act(({ context, event, enqueue }) => {
+    if (event.type !== 'SWITCH_SESSION') return;
+    const destination = context.pendingGoTo;
+    enqueue(
+      assign({
+        phoneWidthArrival: context.phoneWidthPreferred
+          ? {
+              sessionName: event.sessionName,
+              opened: false,
+              windowId: null,
+              destination:
+                destination?.sessionName === event.sessionName ? destination.windowId : null,
+            }
+          : null,
+      }),
+    );
+  }),
+
+  phone_applyArrival: act(({ context, event, enqueue }) => {
+    const previous = context.phoneWidthArrival;
+    if (!previous) return;
+    const next = readArrival(previous, event);
+    if (!claimOnArrival(context, next, enqueue) && next !== previous) {
+      enqueue(assign({ phoneWidthArrival: next }));
+    }
+  }),
+
   phone_setViewportOwner: act(({ context, event, enqueue }) => {
     if (
       event.type !== 'PHONE_SET_VIEWPORT_OWNER' ||
       !context.connected ||
       !context.phoneLayout ||
       context.phoneViewportPending !== null ||
-      !context.activeWindowId
+      !isWindowId(context.activeWindowId)
     ) {
       return;
     }
-    const size = event.claim ? readablePhoneGrid(context.measuredCell)?.size : null;
-    if (size === undefined) return;
-    const requestId = Symbol();
-    enqueue(assign({ phoneViewportPending: requestId }));
-    enqueue(
-      sendTo('tmux', {
-        type: 'SET_VIEWPORT_OWNER' as const,
-        requestId,
-        windowId: context.activeWindowId,
-        size,
-      }),
-    );
+    const size = event.claim
+      ? readablePhoneViewport(context.measuredCell, context.phoneScreenHeight)
+      : null;
+    if (event.claim && size === null) return;
+    enqueue(assign({ phoneWidthPreferred: event.claim, phoneWidthArrival: null }));
+    requestPhoneWidth(enqueue, context.activeWindowId, size);
   }),
 
   phone_viewportOwnerAnswered: act(({ context, event, enqueue }) => {
@@ -136,6 +215,8 @@ export const phoneActions = {
     enqueue(assign({ phoneViewport: null, phoneViewportPending: null }));
     enqueue.raise({ type: 'REFIT_GRID' });
   }),
+
+  phone_cancelArrival: assignCtx({ phoneWidthArrival: null }),
 
   phone_setBottomView: act(({ context, event, enqueue }) => {
     if (event.type !== 'SET_PHONE_BOTTOM_VIEW') return;

@@ -408,7 +408,14 @@
 /* The row's full height: a colour emoji in the icon slot paints taller than
    its 1.15em box, and a box one line tall cuts off its top. */
 .sidebar-tree-tab > .sidebar-tree-label {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
   line-height: var(--tree-row);
+  text-align: start;
+  cursor: inherit;
 }
 
 .sidebar-tree-git {

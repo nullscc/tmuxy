@@ -150,6 +150,17 @@ export interface AppMachineContext {
   phoneZoom: number;
   /** Where the last double tap zoomed in (client px; null for the middle, or none). */
   phoneZoomAt: { x: number | null; y: number | null } | null;
+  /** Terminal frame height above the keys with the software keyboard down. */
+  phoneScreenHeight: number;
+  /** The user's phone width choice in this browser page, independent of a stream's loan. */
+  phoneWidthPreferred: boolean;
+  /** One automatic claim for a deliberate session switch, after the stream and tab land. */
+  phoneWidthArrival: {
+    sessionName: string;
+    opened: boolean;
+    windowId: WindowId | null;
+    destination: WindowId | null;
+  } | null;
   /** The readable width last requested by this phone and accepted for this window. */
   phoneViewport: { windowId: WindowId; cols: number; resetZoomOnReadable: boolean } | null;
   /** Correlates an explicit size request with its answer, even across stream changes. */

@@ -459,7 +459,8 @@ export function createTmuxActor(runtime: AppRuntime) {
             // A new stream starts with no state; the desktop's one client
             // is reported by its monitor wherever it lands.
             onSuccess: (newStream) => {
-              if (newStream) parent.send({ type: 'TMUX_SESSION_SWITCHED' });
+              if (newStream)
+                parent.send({ type: 'TMUX_SESSION_SWITCHED', sessionName: event.sessionName });
             },
             logPrefix: `switch-session ${event.sessionName}`,
           },

@@ -22,6 +22,8 @@ import type { GridCell } from '../../domain/gridFit';
 import { DEFAULT_FONT_SIZE } from '../fontSizeManager';
 
 export const PHONE_QUERY = '(pointer: coarse), (max-width: 600px)';
+/** The app is pinned to the part of the viewport above the keyboard. */
+export const PHONE_KEYBOARD_CLASS = 'tmuxy-keyboard-up';
 
 /**
  * The narrowest each column beside a landscape terminal gets: the tree on the
@@ -47,8 +49,10 @@ export const PHONE_ROWS = 24;
 /** Row height over font size: 24px rows at the 15px terminal size. */
 const ROW_RATIO = CHAR_HEIGHT / DEFAULT_FONT_SIZE;
 const READABLE_FONT_PX = 14;
-// The server's minimum usable viewport (client_size.rs).
+// Bounds for an explicit viewport claim (host/runtime/viewport.rs, client_size.rs).
 const MIN_PHONE_VIEWPORT_COLS = 16;
+const MIN_PHONE_VIEWPORT_ROWS = 4;
+const MAX_PHONE_VIEWPORT_ROWS = 500;
 
 /**
  * A larger cell against the same unzoomed width that the nominal phone
@@ -70,7 +74,19 @@ export function readablePhoneGrid(measured: GridCell) {
     cellGap: 0,
     gridFontSize,
   };
-  return { cell, width, size: { cols, rows: PHONE_ROWS } };
+  return { cell, width, cols };
+}
+
+/** Fit as many real rows as the phone has room for at the readable cell size. */
+export function readablePhoneViewport(measured: GridCell, screenHeight: number) {
+  const grid = readablePhoneGrid(measured);
+  if (!grid || screenHeight <= 0) return null;
+  const available = screenHeight - PHONE_STATUS_HEIGHT - PHONE_CONTAINER_PADDING;
+  const rows = Math.min(
+    MAX_PHONE_VIEWPORT_ROWS,
+    Math.max(MIN_PHONE_VIEWPORT_ROWS, wholeCells(available, grid.cell.charHeight)),
+  );
+  return { cols: grid.cols, rows };
 }
 
 export interface PhoneCell {

@@ -45,6 +45,8 @@ export const connectionGlobalEvents = {
     actions: [
       'commandUi_closeSessionMenu',
       'connection_dropHeld',
+      'phone_resetViewport',
+      'phone_followSession',
       'connection_switchSession',
       'palette_leave',
     ],

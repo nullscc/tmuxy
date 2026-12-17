@@ -59,6 +59,14 @@ const notDemo =
     !scope.env.isDemo && entry(scope, item);
 
 const SESSION: Record<string, MenuEntry> = {
+  'core.session.picker': withCtx(
+    (ctx, s) =>
+      ctx.phoneLayout &&
+      actionItem(ctx.keybindings, 'core.session.picker', {
+        label: 'List',
+        disabled: s.env.isDemo || !ctx.connected || ctx.activePaneId === null,
+      }),
+  ),
   'core.session.new': withCtx((ctx, s) =>
     actionItem(ctx.keybindings, 'core.session.new', { disabled: s.env.isDemo }),
   ),

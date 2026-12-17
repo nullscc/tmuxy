@@ -26,6 +26,8 @@ const {
   waitForShellPrompt,
 } = require('./helpers');
 const { tmuxPane } = require('./helpers/tmux-read');
+const { tmuxExec } = require('./helpers/tmux-socket');
+const { waitForMonitorGone } = require('./helpers/monitor');
 
 const LIVE = '.pane-live-screen';
 const HISTORY = '[data-testid="scrollback-terminal"]';
@@ -97,14 +99,12 @@ function waitForMarker(page, marker, scope = LIVE) {
 }
 
 async function showKeyboard(page, shown) {
-  await page.locator('[data-key-row="⌨"]').tap();
+  const isFocused = () =>
+    page.evaluate(() => document.activeElement?.matches('input[data-keyboard-target]'));
+  if ((await isFocused()) !== shown) await page.locator('[data-key-row="⌨"]').tap();
   await waitForCondition(
     page,
-    () =>
-      page.evaluate(
-        (expected) => (document.activeElement?.tagName === 'INPUT') === expected,
-        shown,
-      ),
+    async () => (await isFocused()) === shown,
     5000,
     `the touch keyboard to be ${shown ? 'shown' : 'hidden'}`,
   );
@@ -161,6 +161,53 @@ function viewportWidths(page) {
   }));
 }
 
+async function waitForFilledHeight(page) {
+  let last;
+  await waitForCondition(
+    page,
+    async () => {
+      last = await page.evaluate(() => {
+        const frame = document.querySelector('.phone-pty');
+        const pane = frame?.querySelector('.pane-active .pane-live-screen');
+        const row = pane?.querySelector('.terminal-line');
+        const status = frame?.querySelector('.tmux-status-bar');
+        const keys = document.querySelector('.key-row');
+        if (!pane || !row || !status || !keys) return null;
+        const f = frame.getBoundingClientRect();
+        const p = pane.getBoundingClientRect();
+        const s = status.getBoundingClientRect();
+        const k = keys.getBoundingClientRect();
+        return {
+          row: row.getBoundingClientRect().height,
+          paneHeight: p.height,
+          frameHeight: f.height,
+          frameTop: f.top,
+          paneTop: p.top,
+          statusBottom: s.bottom,
+          keysTop: k.top,
+          keysBottom: k.bottom,
+          statusVisible:
+            s.height > 0 &&
+            status.contains(document.elementFromPoint(s.x + s.width / 2, s.y + s.height / 2)),
+          visibleHeight: window.visualViewport.height,
+        };
+      });
+      return (
+        last?.statusVisible &&
+        last.row > 0 &&
+        last.paneHeight > 0 &&
+        last.paneTop >= last.frameTop - 1 &&
+        last.keysBottom <= last.visibleHeight + 1 &&
+        last.keysTop - last.statusBottom >= -1 &&
+        last.keysTop - last.statusBottom < last.row + 1
+      );
+    },
+    5000,
+    () =>
+      `the live grid and status to fill the screen above the keys to within a row (last: ${JSON.stringify(last)})`,
+  );
+}
+
 async function waitForRestoredOverview(page, paneId, overview, glyphHeight) {
   let last;
   return waitForCondition(
@@ -186,6 +233,79 @@ async function waitForRestoredOverview(page, paneId, overview, glyphHeight) {
 }
 
 describeE2E('Phone width takeover', { context: phoneContext(PHONE) }, (ctx) => {
+  test('phone width follows session switches until desktop width is chosen', async () => {
+    const other = `tmuxy_phone_width_${Date.now()}`;
+    tmuxExec(`new-session -d -s ${other} -x 100 -y 30`);
+    try {
+      await ctx.setupPage();
+      const { page } = ctx;
+      const here = ctx.session.name;
+      const activePane = () => page.evaluate(() => window.app.view().activePaneId);
+      await waitForPhoneGrid(page);
+      const firstPane = await activePane();
+      const overview = tmuxPane(firstPane);
+      const narrow = await claimPhoneWidth(page, firstPane, overview.width);
+      await page.getByTestId('phone-menu-toggle').tap();
+      await waitForFilledHeight(page);
+
+      async function pick(name, previous) {
+        await page.locator('.phone-pty .statusline-session').tap();
+        await page.locator(`[data-session-name="${name}"]`).tap();
+        const pane = await waitForCondition(
+          page,
+          async () => {
+            const current = await activePane();
+            const landed = await page.evaluate(
+              (target) => new URL(window.location.href).searchParams.get('session') === target,
+              name,
+            );
+            return landed && current && current !== previous && current;
+          },
+          15000,
+          `a new pane from ${name} to replace ${previous}`,
+        );
+        await waitForShellPrompt(page);
+        return pane;
+      }
+
+      async function verifyWidth(pane, expected, marker) {
+        await waitForCondition(
+          page,
+          () => tmuxPane(pane).width === expected,
+          10000,
+          `the current session to have ${expected} real tmux columns`,
+        );
+        await showKeyboard(page, true);
+        await enterCommand(page, `printf '%s\\n' 'WIDTH_'${marker}`);
+        const printed = await waitForMarker(page, `WIDTH_${marker}`);
+        await showKeyboard(page, false);
+        return printed;
+      }
+
+      const secondPane = await pick(other, firstPane);
+      const there = await verifyWidth(secondPane, narrow.width, 'THERE');
+      expect(there.fontSize).toBeGreaterThanOrEqual(13);
+      await waitForFilledHeight(page);
+      const back = await pick(here, secondPane);
+      const returned = await verifyWidth(back, narrow.width, 'BACK');
+      expect(returned.fontSize).toBeCloseTo(there.fontSize, 0);
+
+      await openPhoneSheet(page);
+      await page.getByTestId('phone-use-desktop-width').tap();
+      await page.getByTestId('phone-menu-toggle').tap();
+      const after = await pick(other, back);
+      const desktop = await verifyWidth(after, overview.width, 'DESKTOP');
+      expect(desktop.fontSize).toBeLessThan(there.fontSize);
+    } finally {
+      try {
+        ctx.session.runAsOperator(`kill-session -t ${other}`);
+      } catch {
+        // Already removed during teardown.
+      }
+      await waitForMonitorGone(other);
+    }
+  }, 120000);
+
   test('phone width wraps large text, a swipe reads earlier output, and release restores the overview', async () => {
     await ctx.setupPage();
     const { page } = ctx;
@@ -213,8 +333,10 @@ describeE2E('Phone width takeover', { context: phoneContext(PHONE) }, (ctx) => {
     expect([magnified.width, magnified.height]).toEqual([overview.width, overview.height]);
 
     const narrow = await claimPhoneWidth(page, paneId, overview.width);
+    expect(narrow.height).toBeGreaterThan(overview.height);
 
     await page.getByTestId('phone-menu-toggle').tap();
+    await waitForFilledHeight(page);
     await showKeyboard(page, true);
     const first = 'WRAP_BEGIN';
     const last = 'WRAP_END';
@@ -275,12 +397,24 @@ describeE2E('Phone width takeover', { context: phoneContext(PHONE) }, (ctx) => {
   test('phone width keeps a hidden-cursor terminal prompt above the keyboard and the right-aligned menu reachable', async () => {
     await ctx.setupPage();
     const { page } = ctx;
+    const shortHeight = 620;
+    await page.setViewportSize({ width: PHONE.width, height: shortHeight });
     await waitForPhoneGrid(page);
     const paneId = await openFreshTab(page);
     const overview = tmuxPane(paneId);
+    const keyboardHeight = 280;
+    await showKeyboard(page, true);
+    // Chromium can shorten the layout viewport as well as the visual one.
+    // Claim while both are short, then put that keyboard away.
+    await page.setViewportSize({ width: PHONE.width, height: shortHeight - keyboardHeight });
     const narrow = await claimPhoneWidth(page, paneId, overview.width);
+    expect(narrow.height).toBeLessThan(overview.height);
     const toggle = page.getByTestId('phone-menu-toggle');
     await toggle.tap();
+    await page.setViewportSize({ width: PHONE.width, height: shortHeight });
+    await waitForFilledHeight(page);
+    const restored = tmuxPane(paneId);
+    expect([restored.width, restored.height]).toEqual([narrow.width, narrow.height]);
     await showKeyboard(page, true);
 
     // A real full-screen program with its software prompt on the bottom row,
@@ -296,12 +430,11 @@ describeE2E('Phone width takeover', { context: phoneContext(PHONE) }, (ctx) => {
     // On the phone one tap opens the keyboard; after it shrinks the viewport
     // the prompt must already be visible, before touching the screen again.
     await showKeyboard(page, true);
-    const keyboardHeight = 400;
-    expect(before.top + before.height).toBeGreaterThan(PHONE.height - keyboardHeight);
+    expect(before.top + before.height).toBeGreaterThan(shortHeight - keyboardHeight);
     await showSoftKeyboard(page, keyboardHeight);
     const raised = await waitForMarker(page, 'OMX_INPUT');
     expect(raised.top).toBeLessThan(before.top);
-    expect(raised.top + raised.height).toBeLessThanOrEqual(PHONE.height - keyboardHeight + 1);
+    expect(raised.top + raised.height).toBeLessThanOrEqual(shortHeight - keyboardHeight + 1);
     await enterCommand(page, 'typed42');
     await waitForMarker(page, 'ANSWER_typed42');
 

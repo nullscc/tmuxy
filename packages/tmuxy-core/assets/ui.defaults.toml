@@ -203,6 +203,7 @@ title = "Tab"
 kind = "submenu"
 title = "Session"
 items = [
+  "core.session.picker",
   "core.session.new",
   "core.session.rename",
   "core.session.detach",
@@ -539,6 +540,9 @@ kind = "action"
 kind = "action"
 
 [items."core.selection.send-keys"]
+kind = "action"
+
+[items."core.session.picker"]
 kind = "action"
 
 [items."core.session.new"]

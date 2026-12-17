@@ -25,83 +25,96 @@ let input: HTMLInputElement | null = null;
 let activePaneId: PaneId | null = null;
 let onText: ((text: string, paneId: PaneId | null) => void) | null = null;
 let handlerOwner: symbol | null = null;
-let isComposing = false;
-let compositionPaneId: PaneId | null = null;
+let composition: { paneId: PaneId | null } | null = null;
 let suppressCommittedText: string | null = null;
 let clearSuppressionTimer: number | null = null;
 let keyboardTarget = '';
 
-function ensureInput(): HTMLInputElement {
-  if (!input) {
-    input = document.createElement('input');
-    input.type = 'text';
-    input.setAttribute('inputmode', 'text');
-    // Focused by the app, never by Tab: the page's tab order is the chrome's.
-    input.tabIndex = -1;
-    input.autocomplete = 'off';
-    input.setAttribute('autocorrect', 'off');
-    input.setAttribute('autocapitalize', 'off');
-    input.spellcheck = false;
-    input.dataset.keyboardTarget = keyboardTarget;
-    Object.assign(input.style, {
-      // iOS zooms the page into a field under 16px that takes the focus,
-      // and the page could stay zoomed, the key row cut off.
-      fontSize: '16px',
-      position: 'fixed',
-      opacity: '0',
-      pointerEvents: 'none',
-      width: '1px',
-      height: '1px',
-      top: '-100px',
-      left: '-100px',
-    });
-
-    input.addEventListener('compositionstart', () => {
-      isComposing = true;
-      compositionPaneId = activePaneId;
-      suppressCommittedText = null;
-      if (clearSuppressionTimer !== null) {
-        window.clearTimeout(clearSuppressionTimer);
-        clearSuppressionTimer = null;
-      }
-    });
-
-    input.addEventListener('compositionend', (event) => {
-      isComposing = false;
-      const targetPaneId = compositionPaneId ?? activePaneId;
-      compositionPaneId = null;
-      if (event.data && onText) {
-        onText(event.data, targetPaneId);
-        suppressCommittedText = event.data;
-        clearSuppressionTimer = window.setTimeout(() => {
-          suppressCommittedText = null;
-          clearSuppressionTimer = null;
-        }, 0);
-      }
-      if (input) input.value = '';
-    });
-
-    input.addEventListener('input', (event) => {
-      const inputEvent = event as InputEvent;
-      if (inputEvent.isComposing || isComposing) return;
-
-      if (inputEvent.inputType === 'insertText' && inputEvent.data && onText) {
-        if (inputEvent.data === suppressCommittedText) {
-          suppressCommittedText = null;
-          if (clearSuppressionTimer !== null) {
-            window.clearTimeout(clearSuppressionTimer);
-            clearSuppressionTimer = null;
-          }
-        } else {
-          onText(inputEvent.data, activePaneId);
-        }
-      }
-      if (input) input.value = '';
-    });
-
-    document.body.appendChild(input);
+function clearCommitSuppression(): void {
+  suppressCommittedText = null;
+  if (clearSuppressionTimer !== null) {
+    window.clearTimeout(clearSuppressionTimer);
+    clearSuppressionTimer = null;
   }
-  return input;
+}
+
+/** Separate an unfinished composition from the next editor's input stream. */
+export function retireMobileComposition(): void {
+  const editor = input;
+  if (!editor || composition === null) return;
+  const focused = document.activeElement === editor;
+  // Focus changes can synchronously deliver the old editor's final events.
+  input = null;
+  composition = null;
+  clearCommitSuppression();
+  const replacement = ensureInput();
+  if (focused) replacement.focus({ preventScroll: true });
+  editor.remove();
+}
+
+function ensureInput(): HTMLInputElement {
+  if (input) return input;
+
+  const editor = document.createElement('input');
+  input = editor;
+  editor.type = 'text';
+  editor.setAttribute('inputmode', 'text');
+  // Focused by the app, never by Tab: the page's tab order is the chrome's.
+  editor.tabIndex = -1;
+  editor.autocomplete = 'off';
+  editor.setAttribute('autocorrect', 'off');
+  editor.setAttribute('autocapitalize', 'off');
+  editor.spellcheck = false;
+  editor.dataset.keyboardTarget = keyboardTarget;
+  Object.assign(editor.style, {
+    // iOS zooms the page into a field under 16px that takes the focus,
+    // and the page could stay zoomed, the key row cut off.
+    fontSize: '16px',
+    position: 'fixed',
+    opacity: '0',
+    pointerEvents: 'none',
+    width: '1px',
+    height: '1px',
+    top: '-100px',
+    left: '-100px',
+  });
+
+  editor.addEventListener('compositionstart', () => {
+    if (input !== editor) return;
+    composition = { paneId: activePaneId };
+    clearCommitSuppression();
+  });
+
+  editor.addEventListener('compositionend', (event) => {
+    if (input !== editor) return;
+    const target = composition?.paneId ?? activePaneId;
+    composition = null;
+    if (event.data && onText) {
+      clearCommitSuppression();
+      onText(event.data, target);
+      suppressCommittedText = event.data;
+      clearSuppressionTimer = window.setTimeout(clearCommitSuppression, 0);
+    }
+    editor.value = '';
+  });
+
+  editor.addEventListener('input', (event) => {
+    if (input !== editor) return;
+    const inputEvent = event as InputEvent;
+    if (inputEvent.isComposing || inputEvent.inputType === 'insertCompositionText') return;
+
+    if (inputEvent.inputType === 'insertText' && inputEvent.data && onText) {
+      // IMEs can return to regular input without delivering compositionend.
+      // The browser's input metadata decides whether this text is ready.
+      retireMobileComposition();
+      if (inputEvent.data === suppressCommittedText) clearCommitSuppression();
+      else onText(inputEvent.data, activePaneId);
+    }
+    editor.value = '';
+  });
+
+  document.body.appendChild(editor);
+  return editor;
 }
 
 export function isTouchDevice(): boolean {
@@ -132,13 +145,8 @@ export function setupMobileKeyboard(
     handlerOwner = null;
     onText = null;
     activePaneId = null;
-    isComposing = false;
-    compositionPaneId = null;
-    suppressCommittedText = null;
-    if (clearSuppressionTimer !== null) {
-      window.clearTimeout(clearSuppressionTimer);
-      clearSuppressionTimer = null;
-    }
+    composition = null;
+    clearCommitSuppression();
     if (input) {
       input.value = '';
       input.blur();

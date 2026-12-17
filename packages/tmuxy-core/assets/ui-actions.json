@@ -247,6 +247,7 @@
       "id": "core.session.picker",
       "title": "Open Session List",
       "scope": "none",
+      "menu": "session-list",
       "key": "app prefix s"
     },
     {

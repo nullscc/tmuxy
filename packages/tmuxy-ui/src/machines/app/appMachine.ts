@@ -220,19 +220,34 @@ export const appMachine = setup({
 
     TMUX_SESSION_SWITCHED: {
       target: '.idle',
-      actions: ['connection_sessionSwitched', 'phone_resetViewport', 'commandUi_closeSessionMenu'],
+      actions: ['connection_sessionSwitched', 'phone_applyArrival', 'commandUi_closeSessionMenu'],
     },
     TMUX_FATAL: {
       target: '.disconnected',
-      actions: ['connection_fatal', 'phone_resetViewport', 'commandUi_closeSessionMenu'],
+      actions: [
+        'connection_fatal',
+        'phone_resetViewport',
+        'phone_cancelArrival',
+        'commandUi_closeSessionMenu',
+      ],
     },
     TMUX_RECONNECTING: {
       target: '.reconnecting',
-      actions: ['connection_reconnecting', 'phone_resetViewport', 'commandUi_closeSessionMenu'],
+      actions: [
+        'connection_reconnecting',
+        'phone_resetViewport',
+        'phone_cancelArrival',
+        'commandUi_closeSessionMenu',
+      ],
     },
     TMUX_DETACHED: {
       target: '.detached',
-      actions: ['connection_lost', 'phone_resetViewport', 'commandUi_closeSessionMenu'],
+      actions: [
+        'connection_lost',
+        'phone_resetViewport',
+        'phone_cancelArrival',
+        'commandUi_closeSessionMenu',
+      ],
     },
   },
   states: {
@@ -259,6 +274,7 @@ export const appMachine = setup({
           actions: [
             'layout_modelUpdate',
             'phone_applyViewportScale',
+            'phone_applyArrival',
             'palette_land',
             'viewport_announceCellSize',
           ],

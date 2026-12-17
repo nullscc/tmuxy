@@ -79,7 +79,10 @@ export const commandUiActions = {
     if (event.type !== 'TOGGLE_SESSION_MENU') return;
     const sessionMenu = context.sessionMenu === event.trigger ? null : event.trigger;
     enqueue(assign({ sessionMenu }));
-    if (sessionMenu !== null) enqueue.raise({ type: 'SESSION_MENU_OPENED' });
+    if (sessionMenu !== null) {
+      if (context.phoneMenuOpen) enqueue.raise({ type: 'SET_PHONE_MENU_OPEN', open: false });
+      enqueue.raise({ type: 'SESSION_MENU_OPENED' });
+    }
   }),
 
   commandUi_closeSessionMenu: assignCtx(({ context, event }) => {

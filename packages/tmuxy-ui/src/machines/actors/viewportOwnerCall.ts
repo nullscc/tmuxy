@@ -13,7 +13,7 @@ export type ViewportOwnerCall = {
 type Answer = Extract<PhoneEvent, { type: 'PHONE_VIEWPORT_OWNER_ANSWERED' }>;
 
 /**
- * An explicit gesture, separate from ordinary measured viewport reports.
+ * A phone width loan, separate from ordinary measured viewport reports.
  * The app matches the reply to its original window and connection.
  */
 export function callViewportOwner(

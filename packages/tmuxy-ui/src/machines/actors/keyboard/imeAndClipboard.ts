@@ -11,6 +11,7 @@ import type { AnyActorRef } from 'xstate';
 import {
   focusKeyboardInput,
   getMobileInput,
+  retireMobileComposition,
   touchIsPrimary,
   setKeyboardInputTarget,
   setupMobileKeyboard,
@@ -52,6 +53,7 @@ export function setupImeClipboardAndFocusListeners(deps: ImeClipboardDeps) {
   let primaryPointerDown = false;
   let focusFrame: number | null = null;
   let stopped = false;
+  let sessionName = deps.keys.get().sessionName;
 
   /** No element holds the focus: the body, the root, or nothing at all. */
   const nothingFocused = () => {
@@ -101,6 +103,12 @@ export function setupImeClipboardAndFocusListeners(deps: ImeClipboardDeps) {
   const syncKeyboardInputTarget = () => {
     const keys = deps.keys.get();
     setKeyboardInputTarget(inputPaneId(keys));
+    if (keys.sessionName !== sessionName) {
+      sessionName = keys.sessionName;
+      // A pane change can retain an IME commit's original pane, but a new
+      // session cannot use the previous session's unfinished composition.
+      retireMobileComposition();
+    }
     if (!keys.enabled || keys.paletteOpen || keys.sessionMenuOpen || touchIsPrimary()) return;
     if (nothingFocused()) reclaimKeyboard();
     else if (isRealFormControl(document.activeElement)) reclaimAfterRender();
@@ -133,7 +141,14 @@ export function setupImeClipboardAndFocusListeners(deps: ImeClipboardDeps) {
   });
 
   const handleCompositionStart = (event: CompositionEvent) => {
-    if (isRealFormControl(event.target) || deps.keys.get().sessionMenuOpen) {
+    // The hidden editor handles its own composition. For its keydowns the
+    // browser's isComposing flag is enough; a missing end event must not
+    // suspend Enter and other terminal keys indefinitely.
+    if (
+      event.target === getMobileInput() ||
+      isRealFormControl(event.target) ||
+      deps.keys.get().sessionMenuOpen
+    ) {
       isComposing = false;
       compositionTarget = null;
       return;

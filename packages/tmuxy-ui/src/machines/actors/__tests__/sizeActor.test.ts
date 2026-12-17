@@ -1,7 +1,13 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createActor, type AnyActorRef } from 'xstate';
 import { createSizeActor } from '../sizeActor';
-import { PHONE_LANDSCAPE_KEYS, PHONE_STATUS_HEIGHT } from '../../../infra/dom/phoneLayout';
+import {
+  PHONE_KEYBOARD_CLASS,
+  PHONE_LANDSCAPE_KEYS,
+  PHONE_STATUS_HEIGHT,
+} from '../../../infra/dom/phoneLayout';
+import { focusKeyboardInput, setupMobileKeyboard } from '../../../infra/dom/mobileKeyboard';
+import { pid } from '../../../test/wire';
 
 class RecordingObserver {
   static live = new Set<RecordingObserver>();
@@ -24,6 +30,7 @@ class RecordingObserver {
 
 afterEach(() => {
   RecordingObserver.live.clear();
+  document.documentElement.classList.remove(PHONE_KEYBOARD_CLASS);
   vi.unstubAllGlobals();
 });
 
@@ -58,8 +65,10 @@ describe('sizeActor', () => {
     });
     const body = document.createElement('div');
     body.className = 'app-body';
+    const frame = document.createElement('div');
+    frame.className = 'phone-pty';
     const container = document.createElement('div');
-    body.appendChild(container);
+    body.appendChild(frame).appendChild(container);
 
     const sent: Array<Record<string, unknown>> = [];
     const parent = { send: (e: Record<string, unknown>) => sent.push(e) } as unknown as AnyActorRef;
@@ -70,8 +79,36 @@ describe('sizeActor', () => {
     });
     const actor = createActor(sizeActor, { input: { parent } }).start();
     actor.send({ type: 'OBSERVE_CONTAINER', element: container });
-    const [containerObserver] = RecordingObserver.live;
+    const [containerObserver, frameObserver] = RecordingObserver.live;
     containerObserver.report(366, 300);
+    frameObserver.report(374, 749);
+    document.documentElement.classList.add(PHONE_KEYBOARD_CLASS);
+    frameObserver.report(374, 349);
+    document.documentElement.classList.remove(PHONE_KEYBOARD_CLASS);
+    frameObserver.report(374, 749);
+    frameObserver.report(374, 726);
+    document.documentElement.classList.add(PHONE_KEYBOARD_CLASS);
+    frameObserver.report(300, 220);
+    document.documentElement.classList.remove(PHONE_KEYBOARD_CLASS);
+    vi.stubGlobal('innerHeight', 620);
+    frameObserver.report(300, 520);
+    vi.stubGlobal('ontouchstart', null);
+    const detachKeyboard = setupMobileKeyboard(() => {});
+    focusKeyboardInput(pid('%1'));
+    vi.stubGlobal('innerHeight', 340);
+    frameObserver.report(300, 240);
+    detachKeyboard();
+    vi.stubGlobal('innerHeight', 550);
+    frameObserver.report(300, 450);
+    vi.stubGlobal('innerHeight', 620);
+    frameObserver.report(300, 520);
+
+    expect(sent.filter((e) => e.type === 'SET_PHONE_SCREEN_HEIGHT')).toEqual([
+      { type: 'SET_PHONE_SCREEN_HEIGHT', height: 749 },
+      { type: 'SET_PHONE_SCREEN_HEIGHT', height: 726 },
+      { type: 'SET_PHONE_SCREEN_HEIGHT', height: 0 },
+      { type: 'SET_PHONE_SCREEN_HEIGHT', height: 520 },
+    ]);
 
     expect(sent).toContainEqual({ type: 'SET_PHONE_LAYOUT', phone: true, landscape: false });
     const cell = sent.filter((e) => e.type === 'SET_CHAR_SIZE').slice(-1)[0];
@@ -83,6 +120,7 @@ describe('sizeActor', () => {
       rows: 24,
     });
     actor.stop();
+    expect(RecordingObserver.live.size).toBe(0);
   });
 
   /**

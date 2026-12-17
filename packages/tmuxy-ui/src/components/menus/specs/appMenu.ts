@@ -104,7 +104,10 @@ export function phoneMenuSpec(
     ctx.measuredCell.gridFontSize === null;
   return [
     ...PHONE_WIDTH_ACTIONS.map((id) =>
-      actionItem(null, id, { disabled, testId: CORE_ACTIONS[id].menu }),
+      actionItem(null, id, {
+        disabled: disabled || (id === 'core.phone.viewport.claim' && ctx.phoneScreenHeight <= 0),
+        testId: CORE_ACTIONS[id].menu,
+      }),
     ),
     ...base,
   ];

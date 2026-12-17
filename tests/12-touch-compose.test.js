@@ -116,7 +116,7 @@ describeE2E(
       ).toEqual({ autocorrect: 'on', spellcheck: true, fontSize: 17 });
 
       // 2. Two lines, then Send: the sheet goes and both reach the shell's
-      //    line at once. ⏎ on the key row runs them.
+      //    line at once. The phone keyboard's Enter runs them.
       const input = ctx.page.getByRole('textbox', { name: 'Text to send' });
       await input.tap();
       await showKeyboard(ctx.page, 280);
@@ -162,8 +162,7 @@ describeE2E(
       await closed('Send to close the sheet');
       await hideKeyboard(ctx.page);
       await waitForTerminalText(ctx.page, `echo ${marker}_TWO`);
-      const enter = await keyRowCentre(ctx.page, '⏎');
-      await ctx.page.touchscreen.tap(enter.x, enter.y);
+      await ctx.page.keyboard.press('Enter');
       await waitForTerminalText(ctx.page, `${marker}_ONE`, 15000, { notOnLineWith: 'echo' });
       await waitForTerminalText(ctx.page, `${marker}_TWO`, 15000, { notOnLineWith: 'echo' });
 
