@@ -21,6 +21,8 @@ import { dot, TERMINAL_CURSOR } from '../../infra/dom/terminalDom';
 const PHONE_CLASS = 'tmuxy-phone';
 /** On the root while a keyboard covers the page's bottom (the styles make way). */
 const KEYBOARD_CLASS = 'tmuxy-keyboard-up';
+/** A browser pinch keeps its own panning independently of the terminal's zoom. */
+const NATIVE_PINCH_CLASS = 'tmuxy-native-pinch';
 
 /** What the page knows of its height in an installed app, in CSS px. */
 export interface StandaloneHeights {
@@ -121,11 +123,12 @@ export function useVisualViewport(enabled: boolean): void {
     let full = standalone ? measureProbe() : null;
     let pin: ViewportPin = { height: window.innerHeight, top: 0, keyboard: false };
     const update = () => {
+      const scale = viewport?.scale ?? 1;
       pin = pinViewport(
         {
           height: viewport?.height ?? window.innerHeight,
           offsetTop: viewport?.offsetTop ?? 0,
-          scale: viewport?.scale ?? 1,
+          scale,
           inner: window.innerHeight,
         },
         pin,
@@ -135,6 +138,7 @@ export function useVisualViewport(enabled: boolean): void {
         ? standaloneShortfall({ standalone, inner: window.innerHeight, visual, ...full })
         : 0;
       root.style.setProperty('--app-height', `${visual + shortfall}px`);
+      root.classList.toggle(NATIVE_PINCH_CLASS, isPinchZoomed(scale));
       // A keyboard shrinks the visual viewport and nothing else.
       root.classList.toggle(KEYBOARD_CLASS, pin.keyboard);
       root.style.setProperty('--app-top', `${pin.top}px`);
@@ -151,7 +155,7 @@ export function useVisualViewport(enabled: boolean): void {
       viewport?.removeEventListener('resize', update);
       viewport?.removeEventListener('scroll', update);
       window.removeEventListener('resize', rotated);
-      root.classList.remove(PHONE_CLASS, KEYBOARD_CLASS);
+      root.classList.remove(PHONE_CLASS, KEYBOARD_CLASS, NATIVE_PINCH_CLASS);
       root.style.removeProperty('--app-height');
       root.style.removeProperty('--app-top');
     };

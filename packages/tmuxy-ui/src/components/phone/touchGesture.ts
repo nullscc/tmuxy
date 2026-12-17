@@ -15,7 +15,7 @@ export interface TouchPoint {
   t: number;
 }
 
-export type TouchIntent = 'undecided' | 'scroll' | 'swipe' | 'hold';
+export type TouchIntent = 'undecided' | 'scroll' | 'swipe' | 'pan' | 'hold';
 
 /** A finger that strays this far is moving, not tapping or holding. */
 export const TAP_SLOP_PX = 10;

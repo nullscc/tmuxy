@@ -13,9 +13,9 @@
  *   (`tapRaisesKeyboard`) is the one pane of its view, so a tap on it brings
  *   the keyboard up for it whatever had it, or, already up for it, away.
  * - A double tap zooms the terminal in the browser, around the tap, and
- *   again puts it back. Zoomed, the finger pans: nothing here claims it,
- *   but a sideways slide begun at the end of the view it pulls toward,
- *   with nothing more to pan that way, still slides between tabs.
+ *   again puts it back. Zoomed, the finger pans the picture. Vertical travel
+ *   past its edge scrolls the terminal; an open history view scrolls directly.
+ *   A sideways slide begun at its outward edge still slides between tabs.
  * - A hold selects the word under the finger in copy mode, and dragging on
  *   extends the selection; the Copy and Cancel buttons over the pane
  *   (components/terminal/TouchSelectionBar) end it.
@@ -55,6 +55,32 @@ import { isPinchZoomed } from '../phone/usePhoneViewport';
 
 /** The box a zoomed phone terminal scrolls sideways in (App.tsx). */
 const PHONE_ZOOM_VIEWPORT = '.phone-zoom-viewport';
+const PHONE_ZOOM_FRAME = '.phone-pty';
+
+interface ZoomGesture {
+  viewport: HTMLElement;
+  frame: HTMLElement;
+  edges: ScrollEdges;
+  scale: number;
+}
+
+function readZoomGesture(target: EventTarget | null): ZoomGesture | null {
+  const viewport =
+    target instanceof Element ? target.closest<HTMLElement>(PHONE_ZOOM_VIEWPORT) : null;
+  const frame = viewport?.closest<HTMLElement>(PHONE_ZOOM_FRAME);
+  if (!viewport || !frame) return null;
+  const scale = Number(frame.style.getPropertyValue('--phone-zoom'));
+  return { viewport, frame, edges: scrollEdges(viewport), scale: scale > 1 ? scale : 1 };
+}
+
+/** What is left of the finger's travel after panning the zoomed picture. */
+function panVertical(frame: HTMLElement, delta: number): number {
+  const limit = Math.max(0, frame.scrollHeight - frame.clientHeight);
+  const from = Math.min(limit, Math.max(0, frame.scrollTop));
+  const to = Math.min(limit, Math.max(0, from - delta));
+  if (from !== to) frame.scrollTop = to;
+  return delta + (to - from);
+}
 
 const nextFrame = Effect.async<number>((resume) => {
   const id = requestAnimationFrame((t) => resume(Effect.succeed(t)));
@@ -94,6 +120,8 @@ const MIN_VELOCITY = 0.03;
 const MAX_VELOCITY = 5;
 
 const VELOCITY_SAMPLES = 3;
+/** A finger that stops this long before lifting has finished the drag. */
+const FLICK_RELEASE_MS = 100;
 
 const point = (touch: { clientX: number; clientY: number }, t: number): TouchPoint => ({
   x: touch.clientX,
@@ -122,7 +150,7 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
     forwardScrollToParent,
   } = options;
 
-  const lastTouchYRef = useRef(0);
+  const lastTouchRef = useRef<TouchPoint | null>(null);
   const remainderRef = useRef(0);
   const momentumFiberRef = useRef<Fiber.RuntimeFiber<void, never> | null>(null);
   const startRef = useRef<TouchPoint | null>(null);
@@ -130,8 +158,7 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
   const lastTapRef = useRef<TouchPoint | null>(null);
   const lastTapToggledRef = useRef(false);
   const holdTimerRef = useRef<number | null>(null);
-  // Zoomed: which ends of its sideways scroll the view was at as the finger landed.
-  const edgesRef = useRef<ScrollEdges>({ left: true, right: true });
+  const zoomGestureRef = useRef<ZoomGesture | null>(null);
   // The finger on the screen started a gesture this hook is following.
   const gestureRef = useRef(false);
 
@@ -174,8 +201,15 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
 
   // Positive deltaPixels = finger moved down = scroll up (natural scrolling).
   const processPixelDelta = useCallback(
-    (deltaPixels: number) => {
-      if (alternateOn || mouseAnyFlag) {
+    (distance: number, zoom: ZoomGesture | null) => {
+      const remaining = zoom && !scrollbackOpen ? panVertical(zoom.frame, distance) : distance;
+      if (remaining === 0) return;
+      const deltaPixels = remaining / (zoom?.scale ?? 1);
+      if (scrollbackOpen) {
+        const { rows, remainder } = takeWholeRows(-deltaPixels, charHeight, remainderRef.current);
+        remainderRef.current = remainder;
+        if (scrollRef.current) scrollByRows(scrollRef.current, rows, charHeight);
+      } else if (alternateOn || mouseAnyFlag) {
         const { rows: lines, remainder } = takeWholeRows(
           -deltaPixels,
           charHeight,
@@ -191,10 +225,6 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
           alternateOn,
           mouseAnyFlag,
         });
-      } else if (scrollbackOpen) {
-        const { rows, remainder } = takeWholeRows(-deltaPixels, charHeight, remainderRef.current);
-        remainderRef.current = remainder;
-        if (scrollRef.current) scrollByRows(scrollRef.current, rows, charHeight);
       } else if (historySize > 0 && deltaPixels > 0) {
         // Opens the scroll view, as a wheel-up does: until then the container
         // is pinned to the bottom.
@@ -210,6 +240,9 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
     },
     [send, paneId, charHeight, alternateOn, mouseAnyFlag, scrollRef, scrollbackOpen, historySize],
   );
+  // A flick can open scrollback before its momentum has finished.
+  const processPixelDeltaRef = useRef(processPixelDelta);
+  processPixelDeltaRef.current = processPixelDelta;
 
   // An alternate screen or a mouse-tracking program has no scrollback behind
   // what is on the screen to select in.
@@ -236,14 +269,20 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
     if (!gestureRef.current) return;
     gestureRef.current = false;
     cancelHold();
-    if (intentRef.current === 'swipe') send({ type: 'GESTURE_SWIPE_END', speed: 0 });
+    if (intentRef.current === 'swipe') {
+      // An ordinary release can still commit by distance with zero speed.
+      send({ type: 'GESTURE_SWIPE', dx: 0 });
+      send({ type: 'GESTURE_SWIPE_END', speed: 0 });
+    }
     intentRef.current = 'undecided';
     startRef.current = null;
+    zoomGestureRef.current = null;
   }, [cancelHold, send]);
 
   const handleTouchStart = useCallback(
     (e: TouchEvent) => {
-      if (e.touches.length !== 1) {
+      if (e.touches.length !== 1 || isPinchZoomed()) {
+        cancelMomentum();
         letGo();
         return;
       }
@@ -260,18 +299,15 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
       const touch = e.touches[0];
       const start = point(touch, e.timeStamp);
       startRef.current = start;
-      lastTouchYRef.current = touch.clientY;
+      lastTouchRef.current = start;
       velocitySamplesRef.current = [{ t: e.timeStamp, y: touch.clientY }];
       slideSamplesRef.current = [start];
-      if (phoneZoomed) {
-        const view = e.target instanceof Element ? e.target.closest(PHONE_ZOOM_VIEWPORT) : null;
-        edgesRef.current = scrollEdges(view);
-      }
+      zoomGestureRef.current = phoneZoomed ? readZoomGesture(e.target) : null;
 
       // Pinch-zoomed, a finger is left to the browser: on iOS a first finger
       // whose touchstart was cancelled takes the whole gesture from it, so a
       // pinch back out would never zoom.
-      if (canHold && !phoneZoomed && !isPinchZoomed()) {
+      if (canHold && !zoomGestureRef.current) {
         // Otherwise a finger resting on text is the browser's long press (its
         // own selection, or a context menu), which cancels the touch.
         e.preventDefault();
@@ -287,26 +323,20 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
   const handleTouchMove = useCallback(
     (e: TouchEvent) => {
       if (!gestureRef.current) return;
-      if (e.touches.length !== 1) return;
+      if (e.touches.length !== 1 || isPinchZoomed()) {
+        letGo();
+        return;
+      }
       const touch = e.touches[0];
       const now = point(touch, e.timeStamp);
       const start = startRef.current ?? now;
-
-      // Zoomed in, the browser pans the terminal, whichever way the finger
-      // goes, unless it slides sideways past the end of the view.
-      if (phoneZoomed && intentRef.current !== 'swipe') {
-        if (intentRef.current === 'undecided') {
-          const intent = decideIntent(start, now, canSwipe);
-          if (intent === 'undecided') return;
-          cancelHold();
-          const past = intent === 'swipe' && slidesPastEdge(edgesRef.current, now.x - start.x);
-          intentRef.current = past ? 'swipe' : 'scroll';
-        }
-        if (intentRef.current !== 'swipe') return;
-      }
+      const zoom = zoomGestureRef.current;
 
       if (intentRef.current === 'undecided') {
-        intentRef.current = decideIntent(start, now, canSwipe);
+        const intent = decideIntent(start, now, canSwipe || zoom !== null);
+        const isHorizontalPan =
+          zoom && intent === 'swipe' && (!canSwipe || !slidesPastEdge(zoom.edges, now.x - start.x));
+        intentRef.current = isHorizontalPan ? 'pan' : intent;
         if (intentRef.current !== 'undecided') cancelHold();
       }
 
@@ -335,17 +365,27 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
           send({ type: 'GESTURE_SWIPE', dx: now.x - start.x });
           return;
         }
+        case 'pan': {
+          if (!zoom) return;
+          if (e.cancelable) e.preventDefault();
+          const { viewport } = zoom;
+          const dx = now.x - (lastTouchRef.current ?? start).x;
+          const limit = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+          viewport.scrollLeft = Math.min(limit, Math.max(0, viewport.scrollLeft - dx));
+          lastTouchRef.current = now;
+          return;
+        }
         case 'scroll':
           break;
       }
 
-      if (forwardScrollToParent && historySize === 0 && !alternateOn && !mouseAnyFlag) {
+      if (!zoom && forwardScrollToParent && historySize === 0 && !alternateOn && !mouseAnyFlag) {
         return;
       }
-      e.preventDefault(); // Prevent browser scroll/pull-to-refresh
+      if (e.cancelable) e.preventDefault();
 
-      const deltaY = touch.clientY - lastTouchYRef.current;
-      lastTouchYRef.current = touch.clientY;
+      const deltaY = now.y - (lastTouchRef.current ?? start).y;
+      lastTouchRef.current = now;
 
       const samples = velocitySamplesRef.current;
       samples.push({ t: e.timeStamp, y: touch.clientY });
@@ -353,7 +393,7 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
         samples.splice(0, samples.length - VELOCITY_SAMPLES - 1);
       }
 
-      processPixelDelta(deltaY);
+      processPixelDelta(deltaY, zoom);
     },
     [
       processPixelDelta,
@@ -363,7 +403,7 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
       mouseAnyFlag,
       canSwipe,
       cancelHold,
-      phoneZoomed,
+      letGo,
       pixelToCell,
       send,
       paneId,
@@ -374,12 +414,18 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
   const handleTouchEnd = useCallback(
     (e: TouchEvent) => {
       if (!gestureRef.current) return;
+      if (e.touches.length > 0 || isPinchZoomed()) {
+        letGo();
+        return;
+      }
       gestureRef.current = false;
       cancelHold();
       const intent = intentRef.current;
       intentRef.current = 'undecided';
       const start = startRef.current;
       startRef.current = null;
+      const zoom = zoomGestureRef.current;
+      zoomGestureRef.current = null;
 
       if (intent === 'swipe') {
         send({ type: 'GESTURE_SWIPE_END', speed: releaseSpeed(slideSamplesRef.current) });
@@ -417,7 +463,7 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
           return;
         }
       }
-      if (phoneZoomed) return;
+      if (intent !== 'scroll') return;
 
       const samples = velocitySamplesRef.current;
       if (samples.length < 2) return;
@@ -425,7 +471,7 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
       const first = samples[0];
       const last = samples[samples.length - 1];
       const dt = last.t - first.t;
-      if (dt <= 0) return;
+      if (dt <= 0 || e.timeStamp - last.t > FLICK_RELEASE_MS) return;
 
       let velocity = (last.y - first.y) / dt; // px/ms
       velocity = Math.max(-MAX_VELOCITY, Math.min(MAX_VELOCITY, velocity));
@@ -437,6 +483,10 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
       const step = (): Effect.Effect<void> =>
         nextFrame.pipe(
           Effect.flatMap((now) => {
+            if (isPinchZoomed() || !scrollRef.current?.getClientRects().length) return Effect.void;
+            if (zoom && Number(zoom.frame.style.getPropertyValue('--phone-zoom')) !== zoom.scale) {
+              return Effect.void;
+            }
             const elapsed = now - lastFrameTime;
             lastFrameTime = now;
 
@@ -447,7 +497,7 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
               return Effect.void;
             }
 
-            processPixelDelta(velocity * elapsed);
+            processPixelDeltaRef.current(velocity * elapsed, zoom);
             return step();
           }),
         );
@@ -462,16 +512,7 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
         ),
       );
     },
-    [
-      send,
-      paneId,
-      processPixelDelta,
-      cancelHold,
-      phoneLayout,
-      phoneZoomed,
-      holdsKeyboard,
-      tapRaisesKeyboard,
-    ],
+    [send, paneId, scrollRef, cancelHold, phoneLayout, holdsKeyboard, tapRaisesKeyboard, letGo],
   );
 
   return {
