@@ -152,6 +152,57 @@ fn bare() -> Bare {
     Bare(runtime)
 }
 
+fn ready_state() -> crate::TmuxState {
+    let pane = crate::PaneId::from_number(1);
+    let window = crate::WindowId::from_number(2);
+    let mut state = crate::control_mode::StateAggregator::with_session_name("s").to_tmux_state();
+    state.active_window_id = Some(window.clone());
+    state.active_pane_id = Some(pane.clone());
+    state.panes.push(crate::TmuxPane::blank(pane, window));
+    state
+}
+
+#[test]
+fn a_full_frame_only_marks_ready_when_it_carries_the_active_pane() {
+    use crate::control_mode::StateEmitter;
+
+    let Bare(runtime) = bare();
+    let mut missing = ready_state();
+    missing.panes.clear();
+    runtime.emit_state(crate::StateUpdate::Full { state: missing });
+    assert!(!runtime.has_served_ready_state());
+    runtime.emit_state(crate::StateUpdate::Full {
+        state: ready_state(),
+    });
+    assert!(runtime.has_served_ready_state());
+}
+
+#[tokio::test]
+async fn an_initial_state_reply_marks_ready_before_any_full_frame() {
+    use crate::control_mode::MonitorCommand;
+
+    let ctx = bare();
+    let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+    ctx.0.connected(tx).await;
+    let (result, ()) = tokio::join!(
+        handle(
+            ClientCommand::GetInitialState {
+                cols: None,
+                rows: None,
+            },
+            &ctx,
+        ),
+        async {
+            let Some(MonitorCommand::GetState { reply }) = rx.recv().await else {
+                panic!("the first state must come from the monitor");
+            };
+            reply.send(ready_state()).unwrap();
+        },
+    );
+    assert_eq!(result.unwrap()["active_pane_id"], "%1");
+    assert!(ctx.0.has_served_ready_state());
+}
+
 async fn answer(cmd: serde_json::Value) -> Result<Value, CommandError> {
     handle(ClientCommand::from_value(cmd).unwrap(), &bare()).await
 }

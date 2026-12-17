@@ -294,7 +294,7 @@ pub async fn sse_handler(
         }
     };
 
-    Sse::new(stream)
+    let sse = Sse::new(stream)
         // A named event rather than the default comment line: a page never sees
         // a comment, and the client times a silent link out by these (the
         // `ping` watchdog in tmuxy-ui's httpStream.ts). An event with no data
@@ -303,8 +303,9 @@ pub async fn sse_handler(
             KeepAlive::new()
                 .interval(Duration::from_secs(1))
                 .event(Event::default().event("ping").data("1")),
-        )
-        .into_response()
+        );
+    // Ask reverse proxies to forward each event as it is written.
+    ([("x-accel-buffering", "no")], sse).into_response()
 }
 
 #[cfg(test)]

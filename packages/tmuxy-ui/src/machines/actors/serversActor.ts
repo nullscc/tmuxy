@@ -149,6 +149,16 @@ export function nextPollDelay(listed: boolean): number {
   return listed ? POLL_INTERVAL_MS : WAKE_INTERVAL_MS;
 }
 
+/** Read the live session tree through the current monitor's control-mode connection. */
+export const querySessionTree = TmuxTransport.pipe(
+  Effect.flatMap((t) =>
+    Effect.all([t.query(LIST_WINDOWS_COMMAND), t.query(LIST_PANES_COMMAND)], {
+      concurrency: 'unbounded',
+    }),
+  ),
+  Effect.map(([windows, panes]) => parseSessions(windows, panes)),
+);
+
 export function createServersActor(runtime: AppRuntime) {
   return fromCallback<ServersActorEvent, ServersActorInput>(({ input, receive }) => {
     const { parent, treeVisible } = input;
@@ -219,20 +229,9 @@ export function createServersActor(runtime: AppRuntime) {
         if (!force && (!treeVisible.get() || document.hidden)) return Effect.succeed(false);
 
         // Concurrent, so a slow socket scan never holds up the snapshot list.
-        const listSessions = TmuxTransport.pipe(
-          Effect.flatMap((t) =>
-            Effect.all([t.query(LIST_WINDOWS_COMMAND), t.query(LIST_PANES_COMMAND)], {
-              concurrency: 'unbounded',
-            }),
-          ),
-        ).pipe(
-          Effect.flatMap(([windowsOut, panesOut]) =>
-            Effect.sync(() =>
-              parent.send({
-                type: 'SESSIONS_UPDATED',
-                sessions: parseSessions(windowsOut, panesOut),
-              }),
-            ),
+        const listSessions = querySessionTree.pipe(
+          Effect.tap((sessions) =>
+            Effect.sync(() => parent.send({ type: 'SESSIONS_UPDATED', sessions })),
           ),
           Effect.as(true),
           Effect.orElseSucceed(() => false),

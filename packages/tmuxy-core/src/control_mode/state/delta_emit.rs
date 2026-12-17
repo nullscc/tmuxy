@@ -2,9 +2,9 @@ use super::*;
 use crate::PaneId;
 
 impl StateAggregator {
-    /// The next update for the stream: `Full` first and whenever over half
-    /// the panes changed, a `Delta` of the changed fields otherwise, `None`
-    /// when nothing changed or the initial sync has not landed.
+    /// The next update for the stream: `Full` first, then a `Delta` of the
+    /// changed fields and rows. `None` when nothing changed or the initial
+    /// sync has not landed.
     pub fn to_state_update(&mut self) -> Option<crate::StateUpdate> {
         self.to_state_update_at(Instant::now())
     }
@@ -15,17 +15,15 @@ impl StateAggregator {
         self.hidden_panes.due()
     }
 
-    /// The state a client joining now is handed (`GetState`): the
-    /// aggregator's, with a pane held back by [`hidden_panes`] as the stream
-    /// last sent it, since the stream's next delta is computed from that copy.
-    /// Handed the newer screen, the client would keep any line of it that
-    /// changed back before the delta went, which that delta does not carry.
+    /// `GetState` hands a joining client the baseline the next delta is
+    /// computed from. A newer row can still revert before the next emission
+    /// and leave no trace in the delta. Before the first Full there is no
+    /// delta baseline yet, so the ready snapshot is returned at sequence 0.
     pub fn to_client_state(&mut self) -> crate::TmuxState {
-        let mut state = self.to_tmux_state();
-        if let Some(prev) = &self.prev_state {
-            self.hidden_panes.restore_held(&mut state, prev);
+        match &self.prev_state {
+            Some(prev) => prev.clone(),
+            None => self.to_tmux_state(),
         }
-        state
     }
 
     /// [`Self::to_state_update`] at `now`, the clock hidden panes are held by.
@@ -127,28 +125,15 @@ impl StateAggregator {
             return None;
         }
 
-        // A Full sent in the delta's place carries the same number.
         self.delta_seq += 1;
         delta.seq = self.delta_seq;
         current.seq = self.delta_seq;
 
-        let total_panes = current.panes.len();
-        let changed_panes = delta.panes.as_ref().map(|p| p.len()).unwrap_or(0)
-            + delta.new_panes.as_ref().map(|p| p.len()).unwrap_or(0);
-
-        if total_panes > 0 && changed_panes > total_panes / 2 {
-            // A Full carries every pane as it is, held ones too.
-            self.hidden_panes = hidden_panes::HiddenPanes::default();
-            self.prev_state = Some(current.clone());
-            Some(crate::StateUpdate::Full { state: current })
-        } else {
-            // A held pane stays as the client last had it, so the delta that
-            // carries it holds everything since.
-            let mut sent = current;
-            self.hidden_panes.restore_held(&mut sent, &prev);
-            self.prev_state = Some(sent);
-            Some(crate::StateUpdate::Delta { delta })
-        }
+        // A held pane stays as the client last had it, so the delta that
+        // carries it holds everything since.
+        self.hidden_panes.restore_held(&mut current, &prev);
+        self.prev_state = Some(current);
+        Some(crate::StateUpdate::Delta { delta })
     }
 }
 

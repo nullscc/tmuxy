@@ -58,8 +58,18 @@ describe('TmuxTransport over a driver', () => {
   it('a driver with no session switch of its own switches with switch-client on the lane', async () => {
     const adapter = fakeTransport();
     // The one client moved: no new stream, and so no state to ask for.
-    expect(await adapter.run(call((t) => t.switchSession('demo')))).toBe(false);
+    const switched = await adapter.run(
+      Effect.gen(function* () {
+        const transport = yield* TmuxTransport;
+        yield* transport.run(TmuxOp.SendText({ target: '%1', text: 'a' }));
+        yield* transport.run(TmuxOp.SendText({ target: '%1', text: 'b' }));
+        return yield* transport.switchSession('demo');
+      }),
+    );
+    expect(switched).toBe(false);
     expect(adapter.invocations).toEqual([
+      { cmd: 'run_tmux_command', args: { command: "send-keys -t %1 -l -- 'a'" } },
+      { cmd: 'run_tmux_command', args: { command: "send-keys -t %1 -l -- 'b'" } },
       { cmd: 'run_tmux_command', args: { command: "switch-client -t '=demo'" } },
     ]);
   });
@@ -74,6 +84,26 @@ describe('TmuxTransport over a driver', () => {
     expect(await adapter.run(call((t) => t.switchSession('demo')))).toBe(true);
     expect(switched).toEqual(['demo']);
     expect(adapter.invocations).toEqual([]);
+  });
+
+  it('drops a trailing key from the old session and sends new input after reopening', async () => {
+    const adapter = fakeTransport({ ordersSends: true, switchSession: async () => undefined });
+    await adapter.run(
+      Effect.gen(function* () {
+        const transport = yield* TmuxTransport;
+        yield* transport.run(TmuxOp.SendText({ target: '%1', text: 'before' }));
+        yield* transport.run(TmuxOp.SendText({ target: '%1', text: 'abandoned' }));
+        yield* transport.switchSession('other');
+        yield* transport.run(TmuxOp.SendText({ target: '%2', text: 'after' }));
+        // The call flushes any keys still waiting.
+        yield* transport.call('get_themes_list', {}).pipe(Effect.ignore);
+      }),
+    );
+    expect(adapter.invocations).toEqual([
+      { cmd: 'run_tmux_command', args: { command: "send-keys -t %1 -l -- 'before'" } },
+      { cmd: 'run_tmux_command', args: { command: "send-keys -t %2 -l -- 'after'" } },
+      { cmd: 'get_themes_list', args: {} },
+    ]);
   });
 
   it('a fetched state is decoded, and the viewport it was asked at is the reported size', async () => {

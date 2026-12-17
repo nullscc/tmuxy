@@ -95,7 +95,7 @@ function App({ renderTabline }: { renderTabline?: RenderTabline } = {}) {
   const cellMetrics = useAppSelector(selectCellMetrics);
   const isConnecting = useAppState('connecting');
   const isDetached = useAppState('detached');
-  const sessionEnded = useAppSelector((ctx) => ctx.sessionEnded);
+  const sessionEnded = useAppSelector((ctx) => ctx.endedSessionName !== null);
   const tabOverviewOpen = useAppSelector((ctx) => ctx.tabOverviewOpen);
   const animationsAllowed = useAppSelector(selectAnimationsAllowed);
   const cursorBlink = useAppSelector(selectCursorBlink);

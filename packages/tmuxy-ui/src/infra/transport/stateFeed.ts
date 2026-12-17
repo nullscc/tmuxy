@@ -11,7 +11,17 @@
  * other event passes through in order.
  */
 
-import { Chunk, Effect, FiberSet, Option, PubSub, Queue, type Scope, Stream } from 'effect';
+import {
+  Chunk,
+  Effect,
+  FiberSet,
+  Option,
+  PubSub,
+  Queue,
+  Schedule,
+  type Scope,
+  Stream,
+} from 'effect';
 import type { ServerState } from '../../domain/wire';
 import { formatAdapterError, type AdapterError } from './AdapterError';
 import { latencyTracker } from '../latencyTracker';
@@ -29,8 +39,20 @@ import {
 /** A refetched full state has been adopted: publish the sequencer's state from here. */
 const RESYNCED = { _tag: 'Resynced' } as const;
 
-/** What the stream stage reads: the driver's events, and its own `RESYNCED` marks. */
-export type FeedEvent = DriverEvent | typeof RESYNCED;
+// Retry an unanswered snapshot on the already open stream. Hold the same
+// permit across delays, so incoming deltas never turn an outage into a burst.
+const SNAPSHOT_RETRY = Schedule.exponential('250 millis').pipe(
+  Schedule.intersect(Schedule.recurs(3)),
+);
+
+interface SessionEvent<E> {
+  readonly generation: number;
+  readonly event: E;
+}
+
+/** Keep the originating session through every queue, including the paint queue. */
+type FeedEvent = SessionEvent<DriverEvent | typeof RESYNCED>;
+type PublishedEvent = SessionEvent<TransportEvent>;
 
 /**
  * Sequence the raw states on `feed`. `resync` refetches a full state (already
@@ -43,35 +65,54 @@ export type FeedEvent = DriverEvent | typeof RESYNCED;
  * A hole among the held deltas leaves the sequencer diverged, and the mark
  * asks for the one more refetch that loss needs.
  */
-export const sequenceStateUpdates = (
+const sequenceStateUpdates = (
   feed: Queue.Queue<FeedEvent>,
   sequencer: StateSequencer,
-  resync: Effect.Effect<Option.Option<ServerState>, AdapterError>,
-): Effect.Effect<Stream.Stream<TransportEvent>, never, Scope.Scope> =>
+  resync: (generation: number) => Effect.Effect<Option.Option<ServerState>, AdapterError>,
+): Effect.Effect<Stream.Stream<PublishedEvent>, never, Scope.Scope> =>
   Effect.gen(function* () {
-    const oneAtATime = yield* Effect.makeSemaphore(1);
     const fork = yield* FiberSet.makeRuntime<never>();
-    const refetch = oneAtATime.withPermitsIfAvailable(1)(
-      resync.pipe(
-        Effect.flatMap((answer) =>
-          Option.isSome(answer) ? Queue.offer(feed, RESYNCED) : Effect.void,
-        ),
-        Effect.catchAll((e) =>
-          Effect.sync(() =>
-            console.error(
-              'Delta seq-gap resync failed; awaiting next full snapshot:',
-              formatAdapterError(e),
-            ),
+    let refetching: number | null = null;
+    const refetch = (generation: number) => {
+      if (refetching === generation) return;
+      refetching = generation;
+      const current = () => generation === sequencer.generation;
+      fork(
+        resync(generation).pipe(
+          Effect.retry({
+            schedule: SNAPSHOT_RETRY,
+            while: (e) =>
+              current() && e._tag === 'TransportError' && sequencer.needsBaselineRetry(),
+          }),
+          Effect.catchAll((e) =>
+            Effect.gen(function* () {
+              if (!current()) return Option.none();
+              console.error('State snapshot recovery failed:', formatAdapterError(e));
+              if (sequencer.needsBaselineRetry()) yield* Effect.sleep('1 second');
+              return Option.none();
+            }),
+          ),
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (refetching === generation) refetching = null;
+            }),
+          ),
+          Effect.flatMap((answer) =>
+            current() && Option.isSome(answer)
+              ? Queue.offer(feed, { generation, event: RESYNCED })
+              : Effect.void,
           ),
         ),
-      ),
-    );
-    const sequence = (event: FeedEvent): Option.Option<TransportEvent> => {
-      if (event._tag !== 'StateReceived' && event._tag !== 'Resynced') return Option.some(event);
+      );
+    };
+    const sequence = ({ generation, event }: FeedEvent): Option.Option<PublishedEvent> => {
+      if (generation !== sequencer.generation) return Option.none();
+      if (event._tag !== 'StateReceived' && event._tag !== 'Resynced')
+        return Option.some({ generation, event });
       const step =
         event._tag === 'Resynced' ? sequencer.current() : sequencer.receive(event.payload);
-      if (step._tag === 'State') return Option.some(step);
-      if (step._tag === 'Resync') fork(refetch);
+      if (step._tag === 'State') return Option.some({ generation, event: step });
+      if (step._tag === 'Resync') refetch(generation);
       return Option.none();
     };
     return Stream.fromQueue(feed).pipe(
@@ -85,13 +126,14 @@ export const sequenceStateUpdates = (
  * frame; painting only the last removes the visible "painting" effect. Other
  * events pass straight through.
  */
-export const latestStatePerFrame = (
-  self: Stream.Stream<TransportEvent>,
-): Stream.Stream<TransportEvent> =>
-  Stream.asyncPush<TransportEvent>(
+const latestStatePerFrame = (
+  self: Stream.Stream<PublishedEvent>,
+  sequencer: StateSequencer,
+): Stream.Stream<PublishedEvent> =>
+  Stream.asyncPush<PublishedEvent>(
     (emit) =>
       Effect.gen(function* () {
-        let pending: TransportEvent | null = null;
+        let pending: PublishedEvent | null = null;
         let frame: number | null = null;
         const paint = (): void => {
           frame = null;
@@ -107,12 +149,13 @@ export const latestStatePerFrame = (
         yield* self.pipe(
           Stream.runForEachChunk((chunk) =>
             Effect.sync(() => {
-              for (const event of chunk) {
-                if (event._tag !== 'State') {
-                  emit.single(event);
+              for (const update of chunk) {
+                if (update.generation !== sequencer.generation) continue;
+                if (update.event._tag !== 'State') {
+                  emit.single(update);
                   continue;
                 }
-                pending = event;
+                pending = update;
                 frame ??= requestAnimationFrame(paint);
               }
             }),
@@ -145,28 +188,70 @@ export const makeSequencedTransport = (
     const { sequencer } = driver;
     const feed = yield* Queue.unbounded<FeedEvent>();
     yield* forwardDriverEvents(driver, (event) => {
-      feed.unsafeOffer(event);
+      feed.unsafeOffer({ generation: sequencer.generation, event });
     });
     const pubsub = yield* openEventPubSub;
     const { service, viewport } = serviceOver(driver, pubsub, {
-      adoptState: (raw) => sequencer.adopt(raw),
+      prepareAdoptState: () => {
+        const generation = sequencer.generation;
+        return (raw) => {
+          if (generation !== sequencer.generation) throw new Error('switching session');
+          return sequencer.adopt(raw);
+        };
+      },
       streamPosition: () => sequencer.position(),
     });
 
-    const resync = Effect.suspend(() => {
-      const size = viewport();
-      return size === null || size.cols === 0 || size.rows === 0
-        ? Effect.succeedNone
-        : Effect.asSome(service.fetchState(size));
-    });
+    let snapshots = { generation: sequencer.generation, pending: 0 };
+    const resync = (generation: number) =>
+      Effect.suspend(() => {
+        const size = viewport();
+        return generation !== sequencer.generation ||
+          (snapshots.generation === generation && snapshots.pending > 0) ||
+          !sequencer.position().diverged ||
+          !size?.cols ||
+          !size.rows
+          ? Effect.succeedNone
+          : Effect.asSome(service.fetchState(size));
+      });
 
     const sequenced = yield* sequenceStateUpdates(feed, sequencer, resync);
-    yield* (options.latestPerFrame ? latestStatePerFrame(sequenced) : sequenced).pipe(
+    yield* (options.latestPerFrame ? latestStatePerFrame(sequenced, sequencer) : sequenced).pipe(
+      Stream.filter(({ generation }) => generation === sequencer.generation),
+      Stream.map(({ event }) => event),
       Stream.runForEachChunk((chunk) => {
         Chunk.forEach(chunk, recordApplied);
         return PubSub.publishAll(pubsub, chunk);
       }),
       Effect.forkScoped,
     );
-    return service;
+    return {
+      ...service,
+      // A failed baseline read or held hole needs a refetch even if no more
+      // deltas arrive. Let other outstanding startup reads finish first.
+      fetchState: (size) =>
+        Effect.suspend(() => {
+          const generation = sequencer.generation;
+          if (snapshots.generation !== generation) snapshots = { generation, pending: 0 };
+          const reads = snapshots;
+          reads.pending += 1;
+          const current = () => generation === sequencer.generation;
+          const mark = { generation, event: RESYNCED };
+          return service.fetchState(size).pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                reads.pending -= 1;
+              }),
+            ),
+            Effect.tap(() =>
+              current() && sequencer.position().diverged ? Queue.offer(feed, mark) : Effect.void,
+            ),
+            Effect.tapError(() =>
+              current() && reads.pending === 0 && sequencer.snapshotFailed()
+                ? Queue.offer(feed, mark)
+                : Effect.void,
+            ),
+          );
+        }),
+    };
   });

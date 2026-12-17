@@ -163,10 +163,11 @@ const unsupported = (cause: string, context: string) =>
 
 export interface ServiceOptions {
   /**
-   * Make a fetched full state the client's: a sequenced transport adopts it
-   * into its sequencer, so later deltas apply to it. Decoded by default.
+   * Capture how this read's full state becomes the client's. A sequenced
+   * transport keeps the session the request belongs to and adopts the
+   * answer so later deltas apply to it. Decoded by default.
    */
-  readonly adoptState?: (raw: unknown) => ServerState;
+  readonly prepareAdoptState?: () => (raw: unknown) => ServerState;
   readonly streamPosition?: () => StreamPosition;
 }
 
@@ -176,7 +177,6 @@ export function serviceOver(
   pubsub: PubSub.PubSub<TransportEvent>,
   options: ServiceOptions = {},
 ): { readonly service: TmuxTransportService; readonly viewport: () => Viewport | null } {
-  const adoptState = options.adoptState ?? decodeServerStateOrThrow;
   const send = (call: BackendCall, actionId?: string, ordered?: boolean) =>
     driver.send(call, actionId, ordered);
   const lane = commandLane(send, driver.ordersSends);
@@ -214,6 +214,7 @@ export function serviceOver(
     fetchState: (size) =>
       attempt('get_initial_state', () => {
         viewport = size;
+        const adoptState = options.prepareAdoptState?.() ?? decodeServerStateOrThrow;
         return send(backendCall('get_initial_state', size)).then(adoptState);
       }),
     setClientSize: (size) =>
@@ -240,9 +241,10 @@ export function serviceOver(
     switchSession: (sessionName) =>
       Effect.suspend(() => {
         const switched = driver.switchSession(sessionName);
-        return isUnsupported(switched)
-          ? run(TmuxOp.SwitchClient({ session: sessionName })).pipe(Effect.as(false))
-          : attempt('switchSession', () => switched).pipe(Effect.as(true));
+        if (isUnsupported(switched))
+          return run(TmuxOp.SwitchClient({ session: sessionName })).pipe(Effect.as(false));
+        lane.close();
+        return attempt('switchSession', () => switched).pipe(Effect.as(true));
       }),
     reconnectNow: Effect.asVoid(Effect.sync(() => driver.reconnectNow())),
 

@@ -5,6 +5,7 @@
 //! the [`super::Host`] policy the monitor loop runs under.
 
 use std::collections::HashMap;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
@@ -87,6 +88,9 @@ pub struct SessionRuntime {
     session: RwLock<String>,
     sink: Arc<dyn Sink>,
     link: watch::Sender<Link>,
+    /// A usable first snapshot has gone to the stream or answered the client.
+    /// This stays true if the monitor needs to reconnect to the same session.
+    served_ready_state: AtomicBool,
     keeper: Arc<SnapshotKeeper>,
     images: RwLock<ImageStore>,
     bindings: Mutex<Option<KeyBindings>>,
@@ -112,6 +116,7 @@ impl SessionRuntime {
             session: RwLock::new(config.session),
             sink,
             link,
+            served_ready_state: AtomicBool::new(false),
             keeper: Arc::new(SnapshotKeeper::new()),
             images: RwLock::new(ImageStore::default()),
             bindings: Mutex::new(None),

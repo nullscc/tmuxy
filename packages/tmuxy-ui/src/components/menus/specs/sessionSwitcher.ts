@@ -31,7 +31,7 @@ function newSessionItem(ctx: AppMachineContext, running: string[], query: string
     typed === null ||
     running.includes(typed) ||
     ctx.restorableSessions.some((r) => r.name === typed) ||
-    (typed === ctx.sessionName && !ctx.sessionEnded);
+    (typed === ctx.sessionName && typed !== ctx.endedSessionName);
   const name = taken ? undefined : typed;
   return actionItem(null, 'core.session.new', {
     id: NEW_SESSION_ID,
@@ -47,14 +47,16 @@ export function sessionSwitcherSpec(
   query = '',
   { withNewSession = false }: SessionSwitcherOptions = {},
 ): AppMenuSpec {
-  const { sessionName, sessions, servers, currentServerId, restorableSessions, sessionEnded } = ctx;
+  const { sessionName, sessions, servers, currentServerId, restorableSessions, endedSessionName } =
+    ctx;
   const needle = query.trim().toLowerCase();
   const matches = (name: string) => name.toLowerCase().includes(needle);
   // Before the poll has answered, and on a sandbox that enumerates nothing,
   // the attached session is still the one we know for certain. Unless it
   // ended: then the last poll's word on it is stale, and it is not offered.
-  const polled = sessions.length > 0 ? sessions.map((s) => s.sessionName) : [sessionName];
-  const running = sessionEnded ? polled.filter((name) => name !== sessionName) : polled;
+  const polled =
+    sessions.length > 0 ? sessions.map((s) => s.sessionName) : [endedSessionName ?? sessionName];
+  const running = polled.filter((name) => name !== endedSessionName);
   const names = running.filter(matches);
   // A session that is not running but has a snapshot is offered beside the
   // ones that are: choosing it rebuilds the session and then switches to it.

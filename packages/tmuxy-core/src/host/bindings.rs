@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use crate::control_mode::{query, run, MonitorCommandSender, StoredImage};
 use crate::tmux_quote;
-use crate::{CommandError, PaneId};
+use crate::{CommandError, PaneDelta, PaneId};
 
 // ============================================
 // Images
@@ -38,6 +38,11 @@ impl ImageStore {
         let live: std::collections::HashSet<&PaneId> =
             state.panes.iter().map(|p| &p.tmux_id).collect();
         self.images.retain(|(pane_id, _), _| live.contains(pane_id));
+    }
+
+    pub(super) fn evict_removed_panes(&mut self, panes: &HashMap<PaneId, Option<PaneDelta>>) {
+        self.images
+            .retain(|(pane_id, _), _| !matches!(panes.get(pane_id), Some(None)));
     }
 
     pub fn get(&self, pane_id: &PaneId, id: u32) -> Option<&StoredImage> {

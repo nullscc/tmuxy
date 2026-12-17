@@ -3,6 +3,8 @@ import { Cause, Effect, Exit, ManagedRuntime, Option, Schedule, Stream } from 'e
 import { HttpTransportLive } from '../../layers';
 import { TmuxTransport, type TmuxTransportService } from '../../TmuxTransport';
 import { makeSequencedTransport } from '../../stateFeed';
+import { backendCall } from '../../../../domain/backendCalls';
+import { wireSession } from '../../../../test/wire';
 import { HttpAdapter } from '../HttpAdapter';
 import { installMockEventSource, MockEventSource, openStreams, stream } from './mockEventSource';
 import type { ServerState } from '../../../../domain/wire';
@@ -91,6 +93,215 @@ describe('HttpAdapter commands and recovery', () => {
     await switchP;
     expect(adapter.isConnected()).toBe(true);
     adapter.disconnect();
+  });
+
+  it('ignores a refusal still being read for the session it has left', async () => {
+    const adapter = new HttpAdapter({ reconnectSchedule: Schedule.spaced('1 hours') });
+    let resolveRefusal: (reason: string) => void = () => {};
+    const refusal = new Promise<string>((resolve) => {
+      resolveRefusal = resolve;
+    });
+    let markReading: (signal: AbortSignal | null | undefined) => void = () => {};
+    const reading = new Promise<AbortSignal | null | undefined>((resolve) => {
+      markReading = resolve;
+    });
+    const fatal: string[] = [];
+    adapter.events.subscribe((e) => {
+      if (e._tag === 'Fatal') fatal.push(e.message);
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, options: RequestInit) => ({
+        status: 503,
+        text: () => {
+          markReading(options.signal);
+          return refusal;
+        },
+      })),
+    );
+
+    const first = adapter.connect();
+    const failedFirst = expect(first).rejects.toThrow('switching session');
+    const old = await stream(0);
+    old.onerror?.(new Event('error'));
+    const oldSignal = await reading;
+
+    const attaching = adapter.switchSession('other');
+    const next = await stream(1);
+    expect(next.url).toContain('session=other');
+    next.emit('connection-info', { data: { connection_id: 5 } });
+    await attaching;
+    await failedFirst;
+    old.emit('fatal', { data: { message: 'stale frame from the closed stream' } });
+    // Let the old 503 body and its already pending promise continuations settle.
+    resolveRefusal('the old session is busy');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(fatal).toEqual([]);
+    expect(oldSignal?.aborted).toBe(true);
+    expect(openStreams()).toEqual([next]);
+    adapter.disconnect();
+  });
+
+  it('lets the explicit switch alone report success after its new stream has retried', async () => {
+    const adapter = new HttpAdapter({ reconnectSchedule: Schedule.spaced('1 millis') });
+    const reconnecting: boolean[] = [];
+    adapter.events.subscribe((e) => {
+      if (e._tag === 'Reconnection') reconnecting.push(e.reconnecting);
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ status: 502 }));
+    try {
+      const first = adapter.connect();
+      (await stream(0)).emit('connection-info', { data: { connection_id: 1 } });
+      await first;
+
+      const attaching = adapter.switchSession('other');
+      (await stream(1)).onerror?.(new Event('error'));
+      const newStream = await stream(2);
+      newStream.emit('connection-info', { data: { connection_id: 2 } });
+      await attaching;
+      expect(reconnecting).toEqual([]);
+
+      // After the switch, an ordinary drop still reports its recovery.
+      newStream.onerror?.(new Event('error'));
+      (await stream(3)).emit('connection-info', { data: { connection_id: 3 } });
+      expect(reconnecting).toEqual([true, false]);
+    } finally {
+      adapter.disconnect();
+    }
+  });
+
+  it('drops both numbered calls queued for the old session instead of posting them to the new one', async () => {
+    const adapter = new HttpAdapter({ reconnectSchedule: Schedule.spaced('1 hours') });
+    const posts: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit) => {
+        posts.push(JSON.parse(String(init.body)).args.command);
+        return { ok: true, json: () => Promise.resolve({ result: null }) };
+      }),
+    );
+    const send = (command: string) =>
+      adapter.send(backendCall('run_tmux_command', { command }), undefined, true);
+    try {
+      const first = adapter.connect();
+      const old = await stream(0);
+      old.emit('connection-info', { data: { connection_id: 1 } });
+      await first;
+      old.onerror?.(new Event('error'));
+      const queued = Promise.allSettled([
+        send('display-message old-first'),
+        send('display-message old-second'),
+      ]);
+      // The first numbered turn is now waiting for A; the second waits on it.
+      await Promise.resolve();
+
+      const switching = adapter.switchSession('other');
+      (await stream(1)).emit('connection-info', { data: { connection_id: 2 } });
+      await switching;
+      await send('display-message new');
+      expect(posts).toEqual(['display-message new']);
+      expect((await queued).map((result) => result.status)).toEqual(['rejected', 'rejected']);
+    } finally {
+      adapter.disconnect();
+    }
+  });
+
+  it('does not post an old read across the switch even when its connection was online', async () => {
+    const adapter = new HttpAdapter();
+    const post = vi.fn(async () => ({ ok: true, json: () => Promise.resolve({ result: 'B' }) }));
+    vi.stubGlobal('fetch', post);
+    try {
+      const first = adapter.connect();
+      (await stream(0)).emit('connection-info', { data: { connection_id: 1 } });
+      await first;
+      const oldRead = expect(
+        adapter.send(backendCall('query_tmux', { command: 'list-panes' })),
+      ).rejects.toThrow('switching session');
+      const switching = adapter.switchSession('other');
+      (await stream(1)).emit('connection-info', { data: { connection_id: 2 } });
+      await switching;
+      await oldRead;
+      expect(post).not.toHaveBeenCalled();
+    } finally {
+      adapter.disconnect();
+    }
+  });
+
+  it('parks the ended session on a later 404 without trying to create it again', async () => {
+    const adapter = new HttpAdapter({ reconnectSchedule: Schedule.spaced('1 hours') });
+    const calls: Array<{ session: string | null; method: string }> = [];
+    const detached = vi.fn();
+    const reconnecting: boolean[] = [];
+    adapter.events.subscribe((e) => {
+      if (e._tag === 'Detached') detached();
+      if (e._tag === 'Reconnection') reconnecting.push(e.reconnecting);
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, options: RequestInit) => {
+        calls.push({
+          session: new URL(url).searchParams.get('session'),
+          method: options.method ?? 'GET',
+        });
+        return options.method === 'POST' ? { ok: true } : { status: 404 };
+      }),
+    );
+    try {
+      const first = adapter.connect();
+      const old = await stream(0);
+      old.emit('connection-info', { data: { connection_id: 1 } });
+      await first;
+      adapter.sequencer.adopt(wireSession());
+      old.emit('detached', { data: { reason: null } });
+      old.onerror?.(new Event('error'));
+      adapter.reconnectNow();
+      (await stream(1)).onerror?.(new Event('error'));
+
+      await vi.waitFor(() => expect(detached).toHaveBeenCalledTimes(2));
+      expect(reconnecting).toEqual([]);
+      expect(calls.map(({ method }) => method)).toEqual(['GET']);
+      expect(openStreams()).toEqual([]);
+
+      // All this was about the old name. Explicitly picking a different
+      // missing name still creates it, then the attach reaches its greeting.
+      const attaching = adapter.switchSession('other');
+      (await stream(2)).onerror?.(new Event('error'));
+      const next = await stream(3);
+      expect(next.url).toContain('session=other');
+      next.emit('connection-info', { data: { connection_id: 2 } });
+      await attaching;
+      expect(calls.slice(1)).toEqual([
+        { session: 'other', method: 'GET' },
+        { session: 'other', method: 'POST' },
+      ]);
+    } finally {
+      adapter.disconnect();
+    }
+  });
+
+  it('keeps the picker during retries after an exit, and restores the terminal if the name is still live', async () => {
+    const adapter = new HttpAdapter({ reconnectSchedule: Schedule.spaced('1 hours') });
+    const reconnecting: boolean[] = [];
+    adapter.events.subscribe((e) => {
+      if (e._tag === 'Reconnection') reconnecting.push(e.reconnecting);
+    });
+    try {
+      const first = adapter.connect();
+      const old = await stream(0);
+      old.emit('connection-info', { data: { connection_id: 1 } });
+      await first;
+      adapter.sequencer.adopt(wireSession());
+      old.emit('detached', { data: { reason: null } });
+      old.onerror?.(new Event('error'));
+      adapter.reconnectNow();
+      const next = await stream(1);
+      expect(reconnecting).toEqual([]);
+      next.emit('connection-info', { data: { connection_id: 2 } });
+      expect(reconnecting).toEqual([false]);
+    } finally {
+      adapter.disconnect();
+    }
   });
 
   it('a call surfaces the HTTP status when an error response body is not JSON', async () => {

@@ -55,7 +55,11 @@ export function installNetworkHints(onRetry: () => void): (() => void) | null {
   };
 }
 
-export type EstablishProbeOutcome = { kind: 'fatal'; message: string } | { kind: 'created' } | null;
+export type EstablishProbeOutcome =
+  | { kind: 'fatal'; message: string }
+  | { kind: 'created' }
+  | { kind: 'ended' }
+  | null;
 
 /** The request guard's 403, with its reason, as the message the app shows. */
 async function pageRefusal(response: Response): Promise<EstablishProbeOutcome> {
@@ -73,8 +77,8 @@ async function pageRefusal(response: Response): Promise<EstablishProbeOutcome> {
  *   the reason in the body; that ends retrying and is shown.
  * - A 404 means `?session=` does not exist yet (`GET /events` never creates
  *   sessions on its own): ask `POST /commands` (`ensure_session`) to create it
- *   and tell the caller to reconnect immediately. Its refusal (too many
- *   sessions) ends retrying and is shown, like a 403.
+ *   and tell the caller to reconnect immediately, unless that session was
+ *   known to have ended. Creation refusal ends retrying, like a 403.
  * - A 503 is the server already serving as many event streams as it will,
  *   one per open page: retrying cannot win a slot until another page closes,
  *   so it ends retrying too, saying so; Retry tries again.
@@ -83,13 +87,14 @@ export async function probeRefusalReason(
   eventsUrl: string,
   session: string,
   signal: AbortSignal,
-  isConnected: () => boolean,
+  obsolete: () => boolean,
+  mayCreate: () => boolean,
 ): Promise<EstablishProbeOutcome> {
   const response = await fetch(eventsUrl, {
     headers: { Accept: 'text/event-stream' },
     signal,
   });
-  if (isConnected()) return null;
+  if (obsolete()) return null;
   if (response.status === 403) return pageRefusal(response);
   if (response.status === 503) {
     const reason = (await response.text()).trim();
@@ -99,13 +104,14 @@ export async function probeRefusalReason(
     };
   }
   if (response.status === 404) {
+    if (!mayCreate()) return { kind: 'ended' };
     const created = await fetch(buildEndpointUrl('/commands', session), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ cmd: 'ensure_session', args: {} }),
       signal,
     });
-    if (isConnected()) return null;
+    if (obsolete()) return null;
     if (created.ok) return { kind: 'created' };
     if (created.status === 403) return pageRefusal(created);
     // The server's own refusal — a bad name, or as many sessions as it will
@@ -227,11 +233,13 @@ export interface SseStreamCallbacks {
   events: EventHub<DriverEvent>;
   onOpen(es: EventSource): void;
   onClose(es: EventSource): void;
+  isCurrent(es: EventSource): boolean;
   isConnected(): boolean;
   isStopRetrying(): boolean;
   onConnected(data: ConnectionInfo): void;
   onDisconnected(shouldAnnounceReconnect: boolean): void;
   onFatal(): void;
+  onDetached(reason: string | null): void;
   onEstablishError(eventsUrl: string): void;
 }
 
@@ -249,6 +257,8 @@ export function openSseConnection(
   return Effect.async<never, Error>((resume) => {
     const es = new EventSource(eventsUrl);
     cb.onOpen(es);
+    let ended = false;
+    const active = () => !ended && cb.isCurrent(es);
 
     // A link that dies silently — a sleeping laptop, a Wi-Fi roam, a proxy
     // that holds the socket open — raises no error for minutes. The server
@@ -264,15 +274,14 @@ export function openSseConnection(
       });
     }
     const watchdog = setInterval(() => {
-      if (!pinged || !cb.isConnected()) return;
+      if (!active() || !pinged || !cb.isConnected()) return;
       if (Date.now() - lastHeard > STREAM_SILENCE_MS) {
         endConnection(new ConnectionDropped('SSE stream went silent'));
       }
     }, 1000);
 
-    let ended = false;
     const endConnection = (error: Error): void => {
-      if (ended) return;
+      if (!active()) return;
       ended = true;
       clearInterval(watchdog);
       es.close();
@@ -283,6 +292,7 @@ export function openSseConnection(
 
     const hooks: HostEventHooks = {
       'connection-info': (data) => cb.onConnected(data),
+      detached: (data) => cb.onDetached(data.reason ?? null),
       // The backend gave up: terminal state, no more events. The flag the
       // retry loop checks is set first, so the loop stops instead of
       // reconnecting into a dead backend.
@@ -297,12 +307,14 @@ export function openSseConnection(
     // published.
     for (const name of HOST_EVENT_NAMES) {
       es.addEventListener(name, (event: MessageEvent) => {
+        if (!active()) return;
         const published = receiveHostEvent(name, parseFrame(name, event), hooks);
         if (published) cb.events.emit(published);
       });
     }
 
     es.onerror = () => {
+      if (!active()) return;
       const wasConnected = cb.isConnected();
       // A stream that never opened may have been REFUSED rather than missed:
       // EventSource reports both as the same bare error, so ask the server.

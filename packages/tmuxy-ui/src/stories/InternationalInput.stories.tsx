@@ -2,7 +2,7 @@
  * The focus an IME needs to compose at all. How keyboardActor turns each
  * layout's keydowns into text exactly once is unit-tested
  * (`keyboardActor.ime.test.ts`); that the text reaches the shell through real
- * tmux is E2E (`1-input-interaction`, Scenario 2c, and `11-webkit`). What only
+ * tmux is E2E (`1-input-interaction-ime` and `11-webkit`). What only
  * the whole app in a browser shows is where focus sits once a pane exists.
  */
 

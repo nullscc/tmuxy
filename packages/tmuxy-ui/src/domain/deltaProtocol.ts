@@ -200,13 +200,21 @@ export function cellLinesEqual(a: CellLine, b: CellLine): boolean {
   return true;
 }
 
-function mergeSparseContent(oldContent: PaneContent, changes: SparseContent): PaneContent {
+function mergeSparseContent(
+  oldContent: PaneContent,
+  changes: SparseContent,
+  height: number,
+): PaneContent {
   let maxIdx = oldContent.length - 1;
   for (const key of Object.keys(changes)) {
     const idx = Number(key);
     if (idx > maxIdx) maxIdx = idx;
   }
-  const newLength = maxIdx + 1;
+  let newLength = maxIdx + 1;
+  // The producer represents rows removed by a capture as empty lines. Only
+  // trim explicit empty rows beyond the confirmed height: inside it, a
+  // blank line is content; absent rows may still be awaiting a resize capture.
+  while (newLength > height && changes[newLength - 1]?.length === 0) newLength--;
   const merged: CellLine[] = new Array(newLength);
   for (let i = 0; i < newLength; i++) {
     const changedLine = changes[i];
@@ -231,7 +239,9 @@ function applyPaneDelta(pane: WirePane, delta: PaneDelta): WirePane {
   // like (the erase and the prompt arrive as separate %output). A resize's reset
   // grid is held back by the server's aggregator until its capture refills it.
   const mergedContent =
-    delta.content !== undefined ? mergeSparseContent(pane.content, delta.content) : undefined;
+    delta.content !== undefined
+      ? mergeSparseContent(pane.content, delta.content, delta.height ?? pane.height)
+      : undefined;
 
   return {
     ...pane,

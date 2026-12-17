@@ -63,6 +63,50 @@ describe('keyboardActor — the page gets the focus with no pane clicked', () =>
     expect(sendCommands(handle.events)).toEqual([]);
   });
 
+  it.each(['focus', 'visibilitychange'])('keeps an open menu focused on %s', (type) => {
+    const menu = document.createElement('div');
+    menu.setAttribute('role', 'menu');
+    const item = document.createElement('button');
+    item.setAttribute('role', 'menuitem');
+    menu.append(item);
+    document.body.append(menu);
+    try {
+      item.focus();
+      (type === 'focus' ? window : document).dispatchEvent(new Event(type));
+      expect(document.activeElement).toBe(item);
+    } finally {
+      menu.remove();
+    }
+  });
+
+  it('starts composing in a newly attached pane when the session picker has gone', () => {
+    handle.set({ activePaneId: null });
+    field.focus();
+
+    // A picker may disappear before the new stream has named a pane. The
+    // browser drops its focus to the body, without a window focus event.
+    field.remove();
+    handle.set({ activePaneId: pid('%4') });
+    const editor = document.activeElement;
+    expect(editor).toBe(getMobileInput());
+    editor?.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    editor?.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '中文' }));
+    expect(sendCommands(handle.events)).toEqual(["send-keys -t %4 -l -- '中文'"]);
+  });
+
+  it('returns to the terminal when a field releases focus, before another input event', async () => {
+    field.focus();
+    field.blur();
+    // The browser finishes moving focus before the next input task. That
+    // task can arrive without a paint in between.
+    await Promise.resolve();
+
+    const editor = document.activeElement;
+    expect(editor).toBe(getMobileInput());
+    editor?.dispatchEvent(new InputEvent('input', { data: '中', inputType: 'insertText' }));
+    expect(sendCommands(handle.events)).toEqual(["send-keys -t %3 -l -- '中'"]);
+  });
+
   // The palette's box holds the keyboard while it is open. With the focus
   // knocked off it, handing the keyboard to a pane's input would put what
   // is typed next, a composition above all, into the pane behind it.

@@ -215,6 +215,10 @@ export const appMachine = setup({
     ...connectionGlobalEvents,
     ...viewportGlobalEvents,
 
+    TMUX_SESSION_SWITCHED: {
+      target: '.idle',
+      actions: ['connection_sessionSwitched', 'phone_resetViewport'],
+    },
     TMUX_FATAL: { target: '.disconnected', actions: ['connection_fatal', 'phone_resetViewport'] },
     TMUX_RECONNECTING: {
       target: '.reconnecting',

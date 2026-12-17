@@ -49,10 +49,10 @@ pub async fn handle(cmd: ClientCommand, ctx: &impl HostCtx) -> Result<Value, Com
             if let (Some(cols), Some(rows), Some(client)) = (cols, rows, ctx.client()) {
                 runtime.set_client_size(client, cols, rows).await;
             }
-            to_json(
-                requests::initial_state_for_size(&tx, runtime.sent_size()).await?,
-                "state",
-            )
+            let state = requests::initial_state_for_size(&tx, runtime.sent_size()).await?;
+            let result = to_json(&state, "state")?;
+            runtime.note_ready_state(&state);
+            Ok(result)
         }
         ClientCommand::SetClientSize { cols, rows } => {
             match ctx.client() {

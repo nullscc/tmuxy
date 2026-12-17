@@ -1,10 +1,28 @@
-use std::sync::Arc;
+use std::sync::{atomic::Ordering, Arc};
 
 use super::SessionRuntime;
 use crate::control_mode::{LogKind, LogSink, StateEmitter, StoredImage, MAX_CLIPBOARD_BYTES};
 use crate::host::HostEvent;
 use crate::session_snapshot as snapshot;
-use crate::{PaneId, StateUpdate};
+use crate::{PaneId, StateUpdate, TmuxState};
+
+impl SessionRuntime {
+    /// Once the web client could use this session, its disappearance is not
+    /// grounds to recreate it as part of a startup retry.
+    pub fn has_served_ready_state(&self) -> bool {
+        self.served_ready_state.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn note_ready_state(&self, state: &TmuxState) {
+        if state
+            .active_pane_id
+            .as_ref()
+            .is_some_and(|id| state.panes.iter().any(|pane| &pane.tmux_id == id))
+        {
+            self.served_ready_state.store(true, Ordering::Release);
+        }
+    }
+}
 
 impl LogSink for SessionRuntime {
     fn log(&self, kind: LogKind, message: String) {
@@ -24,8 +42,8 @@ impl LogSink for SessionRuntime {
 }
 
 impl StateEmitter for Arc<SessionRuntime> {
-    /// A full state names every live pane, so it is when the pictures of
-    /// dead ones are forgotten. The keeper follows a change of SHAPE (a
+    /// A full state reconciles the picture cache; incremental removals
+    /// forget pictures for the closed panes. The keeper follows a change of SHAPE (a
     /// split, a closed pane, a tag, a program starting; never bytes
     /// arriving), which is what a snapshot records. The emit is traced by the
     /// DELTA seq, so the return leg joins to the client's applied `seq`
@@ -34,6 +52,7 @@ impl StateEmitter for Arc<SessionRuntime> {
         self.preview.sync_update(&self.preview_scope, &update);
         match &update {
             StateUpdate::Full { state } => {
+                self.note_ready_state(state);
                 self.images
                     .write()
                     .unwrap_or_else(|e| e.into_inner())
@@ -44,6 +63,16 @@ impl StateEmitter for Arc<SessionRuntime> {
                 tracing::debug!(target: "tmuxy_core::emit", kind = "full", "emit state");
             }
             StateUpdate::Delta { delta } => {
+                if let Some(panes) = delta
+                    .panes
+                    .as_ref()
+                    .filter(|panes| panes.values().any(Option::is_none))
+                {
+                    self.images
+                        .write()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .evict_removed_panes(panes);
+                }
                 if self.autosave && snapshot::is_structural(delta) {
                     self.keeper.note_change();
                 }

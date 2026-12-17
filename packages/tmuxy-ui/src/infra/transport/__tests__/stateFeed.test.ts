@@ -40,18 +40,21 @@ const delta = (seq: number, extra: Record<string, unknown> = {}) => ({
 function scriptedDriver() {
   const events = new EventHub<DriverEvent>();
   const fetches: unknown[] = [];
-  let answer: (raw: unknown) => void = () => {};
+  const pending: Array<{ resolve: (raw: unknown) => void; reject: (error: Error) => void }> = [];
   const driver: SequencedDriver = {
     ...bareCapabilities(),
     events,
     sequencer: new StateSequencer(),
     connect: async () => {},
     disconnect: () => {},
+    switchSession: async () => {
+      driver.sequencer.reset();
+    },
     send: (call) => {
       if (call.cmd !== 'get_initial_state') return Promise.resolve(null);
       fetches.push(call.args);
-      return new Promise((resolve) => {
-        answer = resolve;
+      return new Promise((resolve, reject) => {
+        pending.push({ resolve, reject });
       });
     },
   };
@@ -60,16 +63,17 @@ function scriptedDriver() {
     fetches,
     push: (payload: unknown) => events.emit({ _tag: 'StateReceived', payload }),
     emit: (event: TransportEvent) => events.emit(event),
-    answer: (raw: unknown) => answer(raw),
+    answer: (raw: unknown) => pending.shift()?.resolve(raw),
+    fail: (error: Error) => pending.shift()?.reject(error),
   };
 }
 
 /** The test Layer over a scripted driver, and what its subscriber has seen. */
-function openFeed() {
+function openFeed(latestPerFrame = false) {
   const script = scriptedDriver();
   const layer = Layer.scoped(
     TmuxTransport,
-    makeSequencedTransport(script.driver, { latestPerFrame: false }),
+    makeSequencedTransport(script.driver, { latestPerFrame }),
   );
   const runtime = ManagedRuntime.make(layer);
   const seen: TransportEvent[] = [];
@@ -160,5 +164,151 @@ describe('the state feed stage', () => {
     await vi.waitFor(() => expect(feed.last()?.active_pane_id).toBe('%9'));
     expect(feed.fetches).toHaveLength(0);
     await feed.runtime.dispose();
+  });
+
+  it('a hole during the first snapshot refetches even if no more deltas arrive', async () => {
+    const feed = openFeed();
+    await feed.ready;
+    const initial = feed.call((t) => t.fetchState({ cols: 120, rows: 40 }));
+    await vi.waitFor(() => expect(feed.fetches).toHaveLength(1));
+
+    // The first HTTP snapshot was captured at seq 5. Only the final delta
+    // reaches this stream while the answer is pending. Let the subscriber
+    // acknowledge the queue has processed it before delivering the answer.
+    feed.push(delta(7, { active_pane_id: '%7' }));
+    feed.emit(TransportEvent.Log({ kind: 'info', message: 'after the delta' }));
+    await vi.waitFor(() => expect(feed.seen).toHaveLength(1));
+    feed.answer({ ...state('%5'), seq: 5 });
+    await initial;
+
+    await vi.waitFor(() => expect(feed.fetches).toHaveLength(2));
+    feed.answer({ ...state('%7'), seq: 7 });
+    await vi.waitFor(() => expect(feed.last()?.active_pane_id).toBe('%7'));
+    expect(feed.states().map(({ state: published }) => published.seq)).toEqual([7]);
+    await feed.runtime.dispose();
+  });
+
+  it('recovers the last row of a warm stream after its first snapshot POSTs fail', async () => {
+    const feed = openFeed();
+    await feed.ready;
+    try {
+      const fetchState = (t: TmuxTransportService) =>
+        Effect.either(t.fetchState({ cols: 120, rows: 40 }));
+      const first = feed.call(fetchState);
+      const second = feed.call(fetchState);
+      await vi.waitFor(() => expect(feed.fetches).toHaveLength(2));
+      feed.push(delta(6, { active_pane_id: '%6' }));
+      feed.fail(new Error('HTTP 502'));
+      expect((await first)._tag).toBe('Left');
+      expect(feed.fetches).toHaveLength(2);
+      feed.fail(new Error('HTTP 502'));
+      expect((await second)._tag).toBe('Left');
+
+      // The SSE stays open, but the terminal stops writing. The recovery
+      // still has to publish the held delta above the late snapshot.
+      await vi.waitFor(() => expect(feed.fetches).toHaveLength(3));
+      feed.fail(new Error('HTTP 502'));
+      await vi.waitFor(() => expect(feed.fetches).toHaveLength(4));
+      feed.answer({ ...state('%5'), seq: 5 });
+
+      await vi.waitFor(() => expect(feed.last()?.active_pane_id).toBe('%6'));
+      expect(feed.states().map(({ state: published }) => published.seq)).toEqual([6]);
+      expect(feed.fetches).toHaveLength(4);
+    } finally {
+      await feed.runtime.dispose();
+    }
+  });
+
+  it('keeps an established stream live when a redundant snapshot fails', async () => {
+    const feed = openFeed();
+    await feed.ready;
+    try {
+      const read = feed.call((t) => Effect.either(t.fetchState({ cols: 120, rows: 40 })));
+      await vi.waitFor(() => expect(feed.fetches).toHaveLength(1));
+      feed.push({ type: 'full', state: { ...state(), seq: 5 } });
+      await vi.waitFor(() => expect(feed.last()?.seq).toBe(5));
+      feed.fail(new Error('HTTP 502'));
+      expect((await read)._tag).toBe('Left');
+      feed.push(delta(6, { active_pane_id: '%6' }));
+      await vi.waitFor(() => expect(feed.last()?.active_pane_id).toBe('%6'));
+      expect(feed.fetches).toHaveLength(1);
+    } finally {
+      await feed.runtime.dispose();
+    }
+  });
+
+  it('does not let an old snapshot failure start a hidden fetch for the session just chosen', async () => {
+    const feed = openFeed();
+    await feed.ready;
+    try {
+      const a = feed.call((t) => Effect.either(t.fetchState({ cols: 120, rows: 40 })));
+      await vi.waitFor(() => expect(feed.fetches).toHaveLength(1));
+      await feed.call((t) => t.switchSession('other'));
+
+      // The HTTP driver rejects a pending A response once its session changed.
+      feed.fail(new Error('switching session'));
+      expect((await a)._tag).toBe('Left');
+      expect(feed.driver.sequencer.position().diverged).toBe(false);
+
+      const b = feed.call((t) => t.fetchState({ cols: 120, rows: 40 }));
+      await vi.waitFor(() => expect(feed.fetches).toHaveLength(2));
+      feed.answer(state('%2'));
+      expect((await b).active_pane_id).toBe('%2');
+      expect(feed.fetches).toHaveLength(2);
+    } finally {
+      await feed.runtime.dispose();
+    }
+  });
+
+  it('drops the old session held for paint even after the new session answers its initial state', async () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (paint: FrameRequestCallback) => frames.push(paint));
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    const feed = openFeed(true);
+    await feed.ready;
+    try {
+      feed.push(full('%1'));
+      await vi.waitFor(() => expect(frames).toHaveLength(1));
+      await feed.call((t) => t.switchSession('other'));
+      const b = feed.call((t) => t.fetchState({ cols: 120, rows: 40 }));
+      await vi.waitFor(() => expect(feed.fetches).toHaveLength(1));
+      feed.answer(state('%2'));
+      expect((await b).active_pane_id).toBe('%2');
+
+      frames.shift()?.(0);
+      feed.emit(TransportEvent.Log({ kind: 'info', message: 'after paint' }));
+      await vi.waitFor(() => expect(feed.seen.some((e) => e._tag === 'Log')).toBe(true));
+      expect(feed.states()).toEqual([]);
+
+      feed.push(full('%2'));
+      await vi.waitFor(() => expect(frames).toHaveLength(1));
+      frames.shift()?.(0);
+      await vi.waitFor(() => expect(feed.last()?.active_pane_id).toBe('%2'));
+    } finally {
+      await feed.runtime.dispose();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('can repair a gap for the chosen session while a read for the previous one is still pending', async () => {
+    const feed = openFeed();
+    await feed.ready;
+    try {
+      const previous = feed.call((t) => Effect.either(t.fetchState({ cols: 120, rows: 40 })));
+      await vi.waitFor(() => expect(feed.fetches).toHaveLength(1));
+      await feed.call((t) => t.switchSession('other'));
+      feed.push({ type: 'full', state: { ...state('%5'), seq: 5 } });
+      feed.push(delta(7, { active_pane_id: '%7' }));
+      await vi.waitFor(() => expect(feed.fetches).toHaveLength(2));
+
+      // Even an answer that arrives successfully cannot replace B with A.
+      feed.answer({ ...state('%2'), seq: 2 });
+      expect((await previous)._tag).toBe('Left');
+      feed.answer({ ...state('%7'), seq: 7 });
+      await vi.waitFor(() => expect(feed.last()?.active_pane_id).toBe('%7'));
+      expect(feed.states().map(({ state: published }) => published.seq)).toEqual([5, 7]);
+    } finally {
+      await feed.runtime.dispose();
+    }
   });
 });

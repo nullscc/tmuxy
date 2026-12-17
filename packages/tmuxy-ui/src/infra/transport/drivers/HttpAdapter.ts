@@ -1,4 +1,5 @@
 import type { BackendCall } from '../../../domain/backendCalls';
+import { exitEndedSession } from '../../../domain/sessionNames';
 import type { SequencedDriver } from '../driver';
 import { EventHub } from '../../eventHub';
 import { TransportEvent, type DriverEvent } from '../events';
@@ -63,6 +64,8 @@ export class HttpAdapter implements SequencedDriver {
   private sessionOverride: string | null = null;
   /** Bumped by every session switch, so an answer can tell it outlived the session it was about. */
   private sessionEpoch = 0;
+  private switchingSession = false;
+  private sessionEnded = false;
   private intentionalDisconnect = false;
 
   readonly events = new EventHub<DriverEvent>();
@@ -108,6 +111,9 @@ export class HttpAdapter implements SequencedDriver {
   }
 
   private closeChannel(reason: Error): void {
+    const probe = this.refusalProbe;
+    this.refusalProbe = null;
+    probe?.abort();
     if (this.channelFiber) {
       Effect.runFork(Fiber.interrupt(this.channelFiber));
       this.channelFiber = null;
@@ -185,9 +191,11 @@ export class HttpAdapter implements SequencedDriver {
       onClose: (es) => {
         if (this.eventSource === es) this.eventSource = null;
       },
+      isCurrent: (es) => this.eventSource === es,
       isConnected: () => this.connected,
       isStopRetrying: () => this.intentionalDisconnect || this.fatal,
       onConnected: (data) => {
+        this.sessionEnded = false;
         this.connectionId = data.connection_id;
         // The server counts each connection's commands from 1.
         this.commandSeq = 0;
@@ -204,13 +212,21 @@ export class HttpAdapter implements SequencedDriver {
       onDisconnected: (shouldAnnounceReconnect) => {
         this.connected = false;
         this.connectionId = 0;
-        if (shouldAnnounceReconnect) {
+        // The switch promise owns this attach, including any retries. A
+        // reconnect event here would make the app fetch the new state twice.
+        if (shouldAnnounceReconnect && !this.switchingSession) {
           this.reconnecting = true;
-          this.events.emit(TransportEvent.Reconnection({ reconnecting: true }));
+          // Leave the picker usable while checking whether the name survived.
+          if (!this.endedAfterReady()) {
+            this.events.emit(TransportEvent.Reconnection({ reconnecting: true }));
+          }
         }
       },
       onFatal: () => {
         this.fatal = true;
+      },
+      onDetached: (reason) => {
+        this.sessionEnded = exitEndedSession(reason);
       },
       onEstablishError: (url) => {
         void this.explainRefusal(url);
@@ -218,20 +234,32 @@ export class HttpAdapter implements SequencedDriver {
     });
   }
 
+  private endedAfterReady(): boolean {
+    return this.sessionEnded && this.sequencer.hasSeenActivePane();
+  }
+
   private async explainRefusal(eventsUrl: string): Promise<void> {
     if (this.refusalProbe || this.fatal) return;
     const probe = new AbortController();
     this.refusalProbe = probe;
+    const obsolete = () => this.refusalProbe !== probe || this.connected;
     let created = false;
     try {
       const outcome = await probeRefusalReason(
         eventsUrl,
         this.getEffectiveSession(),
         probe.signal,
-        () => this.connected,
+        obsolete,
+        () => !this.endedAfterReady(),
       );
+      if (obsolete()) return;
       if (outcome?.kind === 'created') {
         created = true;
+      } else if (outcome?.kind === 'ended') {
+        // A ready session visibly ended, and tmux no longer has it. Park
+        // instead of creating it again if the user has not picked another.
+        this.disconnect();
+        this.events.emit(TransportEvent.Detached({ reason: null }));
       } else if (outcome) {
         // The attempt that asked has already ended; this stops the next one.
         this.fatal = true;
@@ -242,7 +270,7 @@ export class HttpAdapter implements SequencedDriver {
     } finally {
       // A stream that did open is held by the server until aborted.
       probe.abort();
-      this.refusalProbe = null;
+      if (this.refusalProbe === probe) this.refusalProbe = null;
     }
     if (created) this.reconnectNow();
   }
@@ -274,8 +302,13 @@ export class HttpAdapter implements SequencedDriver {
    * is for the stream at most, never for an answer.
    */
   async send(call: BackendCall, actionId?: string, ordered = false): Promise<unknown> {
-    const online = async () => {
+    const epoch = this.sessionEpoch;
+    const requireSameSession = () => {
+      if (this.sessionEpoch !== epoch) throw new Error('switching session');
       if (this.intentionalDisconnect) throw new Error('disconnected');
+    };
+    const online = async () => {
+      requireSameSession();
       if (!this.connected) await this.connect();
     };
     const post = (seq?: number) => {
@@ -303,18 +336,19 @@ export class HttpAdapter implements SequencedDriver {
       return answer;
     };
     if (!ordered) {
-      const epoch = this.sessionEpoch;
       await online();
+      requireSameSession();
       const answer = await post();
       // A read answered about the session the client has since left (a
       // state, a query) would be taken for the new one's: the switch ends it
       // as it ends a wait for the stream.
-      if (this.sessionEpoch !== epoch) throw new Error('switching session');
+      requireSameSession();
       return answer;
     }
     let answer: Promise<unknown> | undefined;
     const turn = this.numbered.then(async () => {
       await online();
+      requireSameSession();
       answer = post(++this.commandSeq);
     });
     this.numbered = turn.catch(() => undefined);
@@ -350,7 +384,8 @@ export class HttpAdapter implements SequencedDriver {
 
   async switchSession(newSession: string): Promise<void> {
     this.sessionOverride = newSession;
-    this.sessionEpoch += 1;
+    const epoch = ++this.sessionEpoch;
+    this.sessionEnded = false;
     this.sequencer.reset();
 
     // Recovering from a dead session by switching to a live one must work
@@ -358,8 +393,12 @@ export class HttpAdapter implements SequencedDriver {
     this.fatal = false;
 
     // A fresh loop for the new session; the old session's connect() callers are rejected.
+    this.switchingSession = true;
     this.closeChannel(new Error('switching session'));
-
-    await this.connect();
+    try {
+      await this.connect();
+    } finally {
+      if (this.sessionEpoch === epoch) this.switchingSession = false;
+    }
   }
 }

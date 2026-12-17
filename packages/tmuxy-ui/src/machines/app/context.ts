@@ -57,7 +57,7 @@ export const FIELD_OWNERS = {
   servers: 'connection',
   currentServerId: 'connection',
   restorableSessions: 'connection',
-  sessionEnded: 'connection',
+  endedSessionName: 'connection',
   ownTmuxNotice: 'connection',
 
   targetCols: 'viewport',
@@ -220,7 +220,7 @@ export function createInitialContext(): AppMachineContext {
     servers: [],
     currentServerId: null,
     restorableSessions: [],
-    sessionEnded: false,
+    endedSessionName: null,
     ownTmuxNotice: null,
     floatPanes: {},
     keyboardOwner: { kind: 'panes' },

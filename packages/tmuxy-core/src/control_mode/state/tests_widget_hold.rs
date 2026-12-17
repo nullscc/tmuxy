@@ -108,12 +108,12 @@ fn a_widget_marker_cut_anywhere_reaches_no_client_before_its_tag() {
         assert!(asked, "cut at {cut}: the marker asks for the panes again");
 
         list_panes(&mut agg, "preview");
-        let state = agg.to_client_state();
-        let pane = &state.panes[0];
-        assert_eq!(pane.pane_widget.as_deref(), Some("preview"));
         let update = agg
             .to_state_update()
             .expect("the tag and the marker go out");
+        let state = agg.to_client_state();
+        let pane = &state.panes[0];
+        assert_eq!(pane.pane_widget.as_deref(), Some("preview"));
         assert!(
             rows_sent(&update, "%0")
                 .iter()
@@ -162,6 +162,7 @@ fn a_capture_holding_a_marker_is_held_for_its_tag() {
     assert!(relists(&step), "the capture asks for the panes again");
     assert_no_marker_sent(&mut agg, "captured");
     list_panes(&mut agg, "preview");
+    agg.to_state_update().expect("the tag is published");
     assert_eq!(
         agg.to_client_state().panes[0].pane_widget.as_deref(),
         Some("preview")

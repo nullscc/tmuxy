@@ -267,13 +267,15 @@ export const connectionActions = {
     });
   }),
 
-  // A switch that opened a new stream fetches the state, as a reconnect does:
+  // A switch that opened a new stream is live, even from the detached
+  // overlay. Fetch the state, as a reconnect does:
   // a monitor the server just attached broadcasts it, but one that was still
   // up (the session was left less than its grace period ago, or another client
   // watches it) has nothing new to say, and the panes cleared for the switch
   // stayed cleared. The desktop's switch-client is not waited on, so a fetch
   // there could answer with the session it was leaving.
   connection_sessionSwitched: act(({ context, enqueue }) => {
+    enqueue(assign({ connected: true, error: null, fatalError: null, endedSessionName: null }));
     fetchStateAtViewport(context, enqueue);
   }),
 
@@ -288,7 +290,7 @@ export const connectionActions = {
         fatalError: null,
         heldCommands: [],
         heldOverflow: 0,
-        sessionEnded: false,
+        endedSessionName: null,
       }),
     );
     enqueue.raise({ type: 'CELL_SIZE_UNCLAIMED' as const });
@@ -327,17 +329,17 @@ export const connectionActions = {
   }),
 
   /**
-   * The first connection failed: what was typed meanwhile is dropped, never
-   * sent when a later one succeeds (an Enter in it could run a command the
-   * user has given up on). A notice says how much.
+   * Held input is only for the first target. On failure or an explicit
+   * switch, drop it: an Enter could run a command in a later session.
    */
-  connection_dropHeld: act(({ context, enqueue }) => {
+  connection_dropHeld: act(({ context, event, enqueue }) => {
     const dropped = context.heldCommands.length + context.heldOverflow;
     if (dropped === 0) return;
+    const before = event.type === 'SWITCH_SESSION' ? 'switching sessions' : 'the connection failed';
     enqueue(assign({ heldCommands: [], heldOverflow: 0 }));
     enqueue.raise({
       type: 'NOTIFY' as const,
-      text: `${keysWord(dropped)} typed before the connection failed ${was(dropped)} not sent`,
+      text: `${keysWord(dropped)} typed before ${before} ${was(dropped)} not sent`,
     });
   }),
 
@@ -347,7 +349,7 @@ export const connectionActions = {
   // last frame until a keystroke. The sequencer reopened on the new stream,
   // so the answer is adopted as the starting state.
   connection_onReconnected: act(({ context, enqueue }) => {
-    enqueue(assign({ connected: true, error: null, fatalError: null, sessionEnded: false }));
+    enqueue(assign({ connected: true, error: null, fatalError: null, endedSessionName: null }));
     enqueue.raise({ type: 'CELL_SIZE_UNCLAIMED' as const });
     fetchThemes(enqueue);
     fetchStateAtViewport(context, enqueue);
@@ -362,9 +364,10 @@ export const connectionActions = {
   ),
 
   /** The stream is gone (given up, or this client detached): nothing animates over the dead frame. */
-  connection_lost: act(({ event, enqueue }) => {
-    const sessionEnded = event.type === 'TMUX_DETACHED' && exitEndedSession(event.reason);
-    enqueue(assign({ connected: false, sessionEnded }));
+  connection_lost: act(({ context, event, enqueue }) => {
+    const endedSessionName =
+      event.type === 'TMUX_DETACHED' && exitEndedSession(event.reason) ? context.sessionName : null;
+    enqueue(assign({ connected: false, endedSessionName }));
     enqueue.raise({ type: 'SUPPRESS_ANIMATIONS' as const });
   }),
 

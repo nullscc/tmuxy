@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'vitest';
 import { handleStateUpdate, applyDelta, isDeltaSeqGap } from '../deltaProtocol';
 import type {
+  PaneDelta,
   ServerDelta,
   ServerState,
   ServerStateEncoded,
@@ -144,6 +145,27 @@ describe('applyDelta - content preservation', () => {
     );
 
     expect(result.panes[0].content).toEqual(nonEmptyContent.map(() => [{ c: ' ' }]));
+  });
+
+  test('a captured shrink removes the old tail without dropping blank rows inside the pane', () => {
+    const state = makeState({
+      panes: [makePane({ height: 4, content: [nonEmptyContent[0], [], [], []] })],
+    });
+    const resize = { height: 2 };
+    const captured = { content: { 0: [], 2: [], 3: [] } };
+    const update = (seq: number, pane: PaneDelta) => wireDelta({ seq, panes: { '%0': pane } });
+
+    const together = applyDelta(state, update(1, { ...resize, ...captured }));
+    expect(together.panes[0]).toMatchObject({ height: 2, content: [[], []], cursor_y: 0 });
+
+    const waitingForCapture = applyDelta(state, update(1, resize));
+    expect(waitingForCapture.panes[0].height).toBe(2);
+    expect(waitingForCapture.panes[0].content).toBe(state.panes[0].content);
+    const stillWaiting = applyDelta(waitingForCapture, update(2, { content: { 1: [] } }));
+    expect(stillWaiting.panes[0].content).toHaveLength(4);
+
+    const afterCapture = applyDelta(stillWaiting, update(3, captured));
+    expect(afterCapture.panes[0]).toEqual(together.panes[0]);
   });
 
   test('delta with non-empty content updates normally', () => {

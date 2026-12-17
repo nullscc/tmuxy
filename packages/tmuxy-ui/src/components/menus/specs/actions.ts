@@ -7,7 +7,6 @@
  */
 
 import type { AppMachineEvent } from '../../../machines/types/events';
-import type { TmuxOp } from '../../../domain/commands';
 import type { KeyBindings } from '../../../domain/wire';
 import type { MenuNode, MenuSpec } from '../../../domain/menus/spec';
 import type { MenuIconName } from '../../../domain/menus/icons';
@@ -25,7 +24,6 @@ export type AppMenuAction = ActionRun;
 export type AppMenuNode = MenuNode<AppMenuAction>;
 export type AppMenuSpec = MenuSpec<AppMenuAction>;
 
-export const op = (op: TmuxOp): AppMenuAction => ({ kind: 'op', op });
 export const event = (event: AppMachineEvent): AppMenuAction => ({ kind: 'event', event });
 export const local = (local: MenuLocal): AppMenuAction => ({ kind: 'local', local });
 

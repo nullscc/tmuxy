@@ -37,6 +37,13 @@ pub(super) struct ServerHost {
 }
 
 impl ServerHost {
+    /// True if this missing session is still eligible for a startup retry.
+    /// A monitor that attached to an existing session never creates it, and
+    /// a session can already serve a pane before its run counts as healthy.
+    fn can_retry_creation(&self, ever_ran: bool) -> bool {
+        self.config.create_session && !ever_ran && !self.runtime.has_served_ready_state()
+    }
+
     async fn forget_session(&self) {
         let mut sessions = self.state.sessions.write().await;
         sessions.remove(&self.session);
@@ -79,16 +86,11 @@ impl Host for ServerHost {
             return Attempt::Stop;
         }
 
-        // A session gone after a successful run was torn down on purpose (by
-        // the user or a test); one that died before ever running, in a
-        // monitor started to create it, is created again.
         let mut config = self.config.clone();
         if !self.first_connect {
             if host::session_exists(session).await {
                 config.create_session = false;
-            } else if ever_ran || !self.config.create_session {
-                // A monitor started for a session that existed (`GET /events`)
-                // never creates it: only `ensure_session` does, under its cap.
+            } else if !self.can_retry_creation(ever_ran) {
                 info!(%session, "tmux session no longer exists, stopping monitor loop");
                 return Attempt::Stop;
             } else {
@@ -202,5 +204,39 @@ impl Host for ServerHost {
             _ = tokio::time::sleep(duration) => {}
             _ = self.state.shutdown.cancelled() => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::SessionConnections;
+    use tmuxy_core::control_mode::{StateAggregator, StateEmitter};
+    use tmuxy_core::{PaneId, StateUpdate, TmuxPane, WindowId};
+
+    #[test]
+    fn a_missing_session_is_retried_until_a_ready_pane_was_served() {
+        let session = "work";
+        let state = Arc::new(AppState::default());
+        let runtime = SessionConnections::new(session, &state).runtime;
+        let host = ServerHost {
+            config: host::monitor_config(session, true),
+            runtime: Arc::clone(&runtime),
+            session: session.into(),
+            state,
+            first_connect: false,
+        };
+        assert!(host.can_retry_creation(false));
+        assert!(!host.can_retry_creation(true));
+
+        let mut ready = StateAggregator::with_session_name(session).to_tmux_state();
+        let pane = PaneId::from_number(1);
+        let window = WindowId::from_number(1);
+        ready.active_pane_id = Some(pane.clone());
+        ready.active_window_id = Some(window.clone());
+        ready.panes.push(TmuxPane::blank(pane, window));
+        runtime.emit_state(StateUpdate::Full { state: ready });
+        // The run never met MIN_HEALTHY_RUN, but its usable pane was served.
+        assert!(!host.can_retry_creation(false));
     }
 }

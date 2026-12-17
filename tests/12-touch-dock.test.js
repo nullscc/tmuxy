@@ -5,8 +5,8 @@
  * under the finger as a tab slide shows both tabs, and back; a tap on the
  * side pane brings the keyboard up for it, and with the keyboard up the
  * terminal above folds away, the keys staying, and the side pane stays above
- * the keyboard, what is typed in view; the page links a manifest that
- * installs it on a home screen. The layout itself is tests/12-touch.test.js,
+ * the keyboard, what is typed in view; Chromium can read the page's
+ * installation metadata. The layout itself is tests/12-touch.test.js,
  * the menu and the tab bar tests/12-touch-menu.test.js.
  *
  * A headless browser draws no keyboard and never shrinks its visual viewport,
@@ -63,7 +63,7 @@ describeE2E(
   'Phone width (390px) with a touchscreen: the bottom view and the app',
   { context: phoneContext(PHONE) },
   (ctx) => {
-    test('a sideways swipe slides the tree to the side pane under the finger, sized to the view; a tap on it raises the keyboard and it stays above it; and back; the page installs as an app', async () => {
+    test('a sideways swipe slides the tree to the side pane under the finger, sized to the view; a tap on it raises the keyboard and it stays above it; and back', async () => {
       await ctx.setupPage();
       await waitForPhoneGrid(ctx.page);
 
@@ -216,14 +216,25 @@ describeE2E(
         10000,
         'the swipe back to the tree',
       );
+    }, 120000);
 
-      // 3. Installable: the manifest the page links, and the icons it names.
-      const install = await ctx.page.evaluate(async () => {
-        const link = document.querySelector('link[rel="manifest"]')?.getAttribute('href');
-        const res = await fetch(link);
-        const manifest = await res.json();
+    test('Chromium reads the standalone manifest using a credentialed manifest link', async () => {
+      await ctx.setupPage();
+      const { page } = ctx;
+      const cdp = await page.context().newCDPSession(page);
+      let appManifest;
+      try {
+        appManifest = await cdp.send('Page.getAppManifest');
+      } finally {
+        await cdp.detach();
+      }
+      expect(appManifest.errors).toEqual([]);
+      const manifest = JSON.parse(appManifest.data);
+      const install = await page.evaluate(async (manifestIcons) => {
+        const link = document.querySelector('link[rel="manifest"]');
+        const res = await fetch(link.href);
         const icons = await Promise.all(
-          manifest.icons.map(async (i) => {
+          manifestIcons.map(async (i) => {
             const r = await fetch(i.src);
             return { status: r.status, type: r.headers.get('content-type') };
           }),
@@ -241,11 +252,10 @@ describeE2E(
           }),
         );
         return {
-          link,
+          link: new URL(link.href).pathname,
+          credentials: link.crossOrigin,
           status: res.status,
           type: res.headers.get('content-type'),
-          display: manifest.display,
-          name: manifest.name,
           icons,
           capable: document.querySelector('meta[name="apple-mobile-web-app-capable"]')?.content,
           theme: document.querySelector('meta[name="theme-color"]')?.content,
@@ -255,12 +265,15 @@ describeE2E(
           appleIcon: appleIcon.status,
           favicons,
         };
-      });
+      }, manifest.icons);
       expect(install.link).toBe('/manifest.webmanifest');
+      // The browser's manifest fetch (unlike JS fetch) omits site credentials
+      // by default. The live server can put the manifest behind Basic auth.
+      expect(install.credentials).toBe('use-credentials');
       expect(install.status).toBe(200);
       expect(install.type).toContain('application/manifest+json');
-      expect(install.display).toBe('standalone');
-      expect(install.name).toBe('tmuxy');
+      expect(manifest.display).toBe('standalone');
+      expect(manifest.name).toBe('tmuxy');
       expect(install.icons.length).toBeGreaterThanOrEqual(2);
       for (const icon of install.icons) {
         expect(icon.status).toBe(200);

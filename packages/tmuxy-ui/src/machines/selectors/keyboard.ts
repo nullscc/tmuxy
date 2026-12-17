@@ -207,13 +207,14 @@ export function selectKeyContext(context: AppMachineContext): KeyContext {
 }
 
 /**
- * The surface the keyboard follows on the page: the hidden input's pane, and
- * the `data-keyboard-target` mark a test can wait on. Two key contexts with
- * the same of these need no re-aim.
+ * The surface the keyboard follows on the page, including the palette that
+ * takes and releases focus without changing the active pane. It also drives
+ * the `data-keyboard-target` mark a test can wait on.
  */
 export function sameKeyboardSurface(a: KeyContext, b: KeyContext): boolean {
   return (
     a.enabled === b.enabled &&
+    a.paletteOpen === b.paletteOpen &&
     a.owner.kind === b.owner.kind &&
     overlayPaneId(a.owner) === overlayPaneId(b.owner) &&
     a.activePaneId === b.activePaneId &&

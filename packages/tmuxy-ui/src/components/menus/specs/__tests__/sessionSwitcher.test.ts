@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { parseSessions } from '../../../../machines/actors/serversActor';
 import { createInitialContext } from '../../../../machines/app/context';
+import { startApp } from '../../../../test/app';
 import type { AppMachineContext } from '../../../../machines/types/context';
 import { sessionSwitcherSpec } from '../sessionSwitcher';
 import { itemIds, type MenuEnv } from '../../../../domain/menus/spec';
@@ -143,18 +144,33 @@ describe('the session switcher', () => {
         }),
       );
     // The last poll, and the attached name alone when no poll has answered.
-    expect(overlay({ ...polled, sessionEnded: true })).toEqual(['session-new']);
-    expect(overlay({ sessionEnded: true })).toEqual(['session-new']);
-    expect(overlay({ ...polled, sessionEnded: false })).toEqual(['session-new', 'session:main']);
-    expect(overlay({ sessionEnded: false })).toEqual(['session-new', 'session:main']);
+    expect(overlay({ ...polled, endedSessionName: 'main' })).toEqual(['session-new']);
+    expect(overlay({ endedSessionName: 'main' })).toEqual(['session-new']);
+    expect(overlay({ ...polled, endedSessionName: null })).toEqual(['session-new', 'session:main']);
+    expect(overlay({ endedSessionName: null })).toEqual(['session-new', 'session:main']);
     // Its name is free again.
     expect(
       find(
-        sessionSwitcherSpec(ctx({ sessionName: 'main', sessionEnded: true }), WEB, 'main', {
+        sessionSwitcherSpec(ctx({ sessionName: 'main', endedSessionName: 'main' }), WEB, 'main', {
           withNewSession: true,
         }),
         'session-new',
       ),
     ).toMatchObject({ label: 'New session “main”' });
+  });
+
+  it('keeps only the surviving session listed while its attach is pending', () => {
+    const sessions = parseSessions('main\t@0\t0\tshell\t\nwork\t@1\t0\tshell\t', '');
+    const app = startApp({ context: { sessionName: 'main', sessions } });
+    try {
+      app.send({ type: 'TMUX_DETACHED', reason: null });
+      app.send({ type: 'SWITCH_SESSION', sessionName: 'work' });
+      const spec = sessionSwitcherSpec(app.getSnapshot().context, WEB, '', {
+        withNewSession: true,
+      });
+      expect(itemIds(spec)).toEqual(['session-new', 'session:work']);
+    } finally {
+      app.stop();
+    }
   });
 });

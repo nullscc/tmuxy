@@ -72,6 +72,15 @@ async fn the_first_broadcast_reaches_a_client_that_subscribed_before_it() {
         HeaderMap::new(),
     )
     .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response
+            .headers()
+            .get("x-accel-buffering")
+            .and_then(|value| value.to_str().ok()),
+        Some("no"),
+        "proxies must forward the first SSE events instead of buffering them"
+    );
     let mut body = response.into_body().into_data_stream();
     // The prologue (connection-info) is served before the live loop
     // subscribes; read past it so the broadcasts below are live ones.

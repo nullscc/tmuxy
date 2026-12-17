@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useAppSend, useAppActor, useAppRuntime, useAppSelector } from '../../machines/appHooks';
+import { runConfirmedSessionKill } from '../../machines/app/confirmedSessionKill';
 import { isTauri } from '../../infra/platform';
 import { copyAppState, type ClipboardReport } from './copyAppState';
 import { copyBugReport } from './copyBugReport';
@@ -28,9 +29,8 @@ import type { AppMenuOptions } from './specs/appMenu';
 import type { MenuEnv } from '../../domain/menus/spec';
 import { useMenuDispatch, type AppMenuDispatch } from './SpecMenu';
 import { useWidgetMenuItems } from '../widgets/usePaneWidget';
-import { op, type AppMenuNode } from './specs/actions';
+import type { AppMenuNode } from './specs/actions';
 import type { MenuLocal } from '../../domain/actions/registry';
-import { TmuxOp } from '../../domain/commands';
 import { useProfileDialog } from './useProfileDialog';
 import './AppMenu.css';
 
@@ -100,13 +100,12 @@ export function useAppMenuSurface(env: MenuEnv): AppMenuSurface {
   const actor = useAppActor();
   const runtime = useAppRuntime();
   const activePaneId = useAppSelector((c) => c.activePaneId);
-  const sessionName = useAppSelector((c) => c.sessionName);
   const tracePath = useAppSelector((c) => c.traceSettings?.path ?? null);
   const widgetItems = useWidgetMenuItems(activePaneId);
 
   const { windows, style, setStyle, refreshWindows } = useGuiWindows();
 
-  const [confirmKill, setConfirmKill] = useState(false);
+  const [killTarget, setKillTarget] = useState<string | null>(null);
   const profileDialog = useProfileDialog();
   const [copyTrace, setCopyTrace] = useState(false);
 
@@ -118,7 +117,7 @@ export function useAppMenuSurface(env: MenuEnv): AppMenuSurface {
   const onLocal = (local: MenuLocal) => {
     switch (local.verb) {
       case 'confirm-kill-session':
-        return setConfirmKill(true);
+        return setKillTarget(actor.getSnapshot().context.sessionName);
       case 'profile-dialog':
         return profileDialog.open(local.dialog);
       case 'copy-trace':
@@ -140,13 +139,13 @@ export function useAppMenuSurface(env: MenuEnv): AppMenuSurface {
   const dialogs = (
     <>
       {profileDialog.dialog}
-      {confirmKill && (
+      {killTarget !== null && (
         <KillSessionDialog
-          sessionName={sessionName}
-          onCancel={() => setConfirmKill(false)}
+          sessionName={killTarget}
+          onCancel={() => setKillTarget(null)}
           onKill={() => {
-            setConfirmKill(false);
-            dispatch(op(TmuxOp.KillSession({ name: null })));
+            setKillTarget(null);
+            void runConfirmedSessionKill(actor, runtime, killTarget, env.isTauri);
           }}
         />
       )}

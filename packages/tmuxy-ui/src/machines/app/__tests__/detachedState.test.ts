@@ -71,15 +71,17 @@ describe('detached state', () => {
     for (const reason of ['detached', 'detached (from session main)']) {
       const actor = createActor(appMachine).start();
       actor.send({ type: 'TMUX_DETACHED', reason });
-      expect(actor.getSnapshot().context.sessionEnded).toBe(false);
+      expect(actor.getSnapshot().context.endedSessionName).toBeNull();
     }
     // Its last pane exited, or it or the server was killed.
     for (const reason of [null, 'exited', 'server exited']) {
       const actor = createActor(appMachine).start();
       actor.send({ type: 'TMUX_DETACHED', reason });
-      expect(actor.getSnapshot().context.sessionEnded).toBe(true);
+      expect(actor.getSnapshot().context.endedSessionName).toBe(
+        actor.getSnapshot().context.sessionName,
+      );
       actor.send({ type: 'TMUX_CONNECTED' });
-      expect(actor.getSnapshot().context.sessionEnded).toBe(false);
+      expect(actor.getSnapshot().context.endedSessionName).toBeNull();
     }
   });
 

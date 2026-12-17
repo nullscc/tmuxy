@@ -138,9 +138,52 @@ describe('StateSequencer', () => {
     expect(stream.receive(delta(301))).toMatchObject({ _tag: 'State', seq: 301 });
   });
 
-  it('ignores a delta before any full state', () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(new StateSequencer().receive(delta(1))).toEqual({ _tag: 'Ignore' });
+  it('holds the last delta arriving before the first numbered snapshot answer', () => {
+    const stream = new StateSequencer();
+    expect(stream.receive(delta(5, { active_pane_id: '%5' }))).toEqual({ _tag: 'Ignore' });
+    expect(stream.receive(delta(6, { active_pane_id: '%6' }))).toEqual({ _tag: 'Ignore' });
+    expect(stream.position()).toEqual({ seq: null, diverged: false });
+    expect(stream.adopt({ ...state('%5'), seq: 5 })).toMatchObject({
+      active_pane_id: '%6',
+      seq: 6,
+    });
+  });
+
+  it('continues across a reopen and does not paint a delayed snapshot over the last delta', () => {
+    const stream = new StateSequencer();
+    stream.receive({ type: 'full', state: { ...state('%5'), seq: 5 } });
+    stream.reopen();
+    // Reconnection can deliver live deltas before the app has asked for a snapshot.
+    expect(stream.receive(delta(6, { active_pane_id: '%6' }))).toMatchObject({
+      _tag: 'State',
+      seq: 6,
+    });
+    expect(stream.adopt({ ...state('%5'), seq: 5 })).toMatchObject({
+      active_pane_id: '%6',
+      seq: 6,
+    });
+  });
+
+  it('reconciles a reopened stream against a lower numbered answer after restart', () => {
+    const stream = new StateSequencer();
+    stream.receive({ type: 'full', state: { ...state('%20'), seq: 20 } });
+    stream.reopen();
+    expect(stream.receive(delta(3, { active_pane_id: '%3' }))).toEqual({ _tag: 'Resync' });
+    expect(stream.adopt({ ...state('%2'), seq: 2 })).toMatchObject({
+      active_pane_id: '%3',
+      seq: 3,
+    });
+    expect(stream.position()).toEqual({ seq: 3, diverged: false });
+  });
+
+  it('a stream full supersedes deltas held before the snapshot answer', () => {
+    const stream = new StateSequencer();
+    stream.receive(delta(6, { active_pane_id: '%6' }));
+    stream.receive({ type: 'full', state: { ...state('%7'), seq: 7 } });
+    expect(stream.adopt({ ...state('%5'), seq: 5 })).toMatchObject({
+      active_pane_id: '%7',
+      seq: 7,
+    });
   });
 
   it('rejects an initial-state answer that does not decode with a ProtocolError', () => {

@@ -27,7 +27,7 @@ export type SequenceStep =
   | Extract<TransportEvent, { _tag: 'State' }>
   /** The stream lost its sequence (a gap or an undecodable payload): refetch a full state. */
   | { readonly _tag: 'Resync' }
-  /** Nothing to apply (a delta before any full state). */
+  /** No state to publish yet (a delta held before its snapshot). */
   | { readonly _tag: 'Ignore' };
 
 const RESYNC: SequenceStep = { _tag: 'Resync' };
@@ -41,6 +41,8 @@ export interface StreamPosition {
 
 export class StateSequencer {
   private state: ServerState | null = null;
+  private sawActivePane = false;
+  private resets = 0;
   /**
    * The seq the next delta must follow: the last applied delta's, or the
    * number of the full state or adopted answer the stream is synced at. Null
@@ -52,18 +54,20 @@ export class StateSequencer {
    * the client's state (see `adoptInitialState`).
    */
   private synced = false;
+  /** Retain new-stream deltas until the first snapshot answer after reconnect. */
+  private awaitingReopenSnapshot = false;
+  /** Retry a failed baseline read until its replacement and held deltas agree. */
+  private baselineRetry = false;
   /**
    * The stream lost its sequence and no full state or adopted answer has
    * replaced the state since: a delta now would apply to the wrong state.
    */
   private diverged = false;
   /**
-   * The deltas that arrived while diverged, in stream order. The stream keeps
-   * going while a refetch is out, and the answer it brings is numbered, so the
-   * held deltas above that number are applied on top of it: the stream is
-   * caught up at once instead of refetching again for every delta the answer
-   * raced. A hole among them is a delta lost during the refetch, and is a gap
-   * like any other. Bounded, the newest kept: a refetch that hangs under
+   * Deltas that crossed an initial snapshot, reconnect answer or gap refetch,
+   * in stream order. The deltas above the answer's number apply on top of it,
+   * so the stream catches up at once. A hole among them is a gap like any
+   * other. Bounded, the newest kept: a snapshot that hangs under
    * heavy output must not grow the client for as long as it hangs, and an
    * answer older than the oldest held delta costs the one refetch it did
    * before deltas were held at all.
@@ -80,13 +84,21 @@ export class StateSequencer {
     const update = decoded.right;
     let seq: number | null = null;
     if (update.type === 'delta') {
+      // The stream can take a different path from the first snapshot answer.
+      // Keep its deltas even if we don't have a base to paint them on yet.
+      if (!this.state && !this.diverged) {
+        this.hold(update.delta);
+        return IGNORE;
+      }
       // Still diverged: hold the delta for the answer, and ask again, since
       // the refetch may have failed.
       if (this.diverged || isDeltaSeqGap(this.lastDeltaSeq, update.delta)) {
-        this.held.push(update.delta);
-        if (this.held.length > StateSequencer.MAX_HELD) this.held.shift();
+        this.hold(update.delta);
         return this.lose();
       }
+      // A contiguous replay on reopen is usable immediately. Keep it so an
+      // answer sampled before it can still be brought up to the same seq.
+      if (this.awaitingReopenSnapshot) this.hold(update.delta);
       seq = update.delta.seq;
       this.lastDeltaSeq = seq;
     } else {
@@ -95,12 +107,13 @@ export class StateSequencer {
       this.lastDeltaSeq = update.state.seq ?? null;
       this.synced = true;
       this.diverged = false;
+      this.awaitingReopenSnapshot = false;
+      this.baselineRetry = false;
       this.held = [];
     }
     const next = handleStateUpdate(update, this.state);
     if (!next) return IGNORE;
-    this.state = this.stamp(next);
-    return { _tag: 'State', state: this.state, seq };
+    return { _tag: 'State', state: this.remember(next), seq };
   }
 
   /**
@@ -120,8 +133,20 @@ export class StateSequencer {
    * point's number, and nothing downstream could tell whether it had applied
    * the stream's latest.
    */
-  private stamp(state: ServerState): ServerState {
-    return this.lastDeltaSeq === null ? state : { ...state, seq: this.lastDeltaSeq };
+  private remember(state: ServerState): ServerState {
+    this.sawActivePane ||= state.panes.some((pane) => pane.tmux_id === state.active_pane_id);
+    this.state = this.lastDeltaSeq === null ? state : { ...state, seq: this.lastDeltaSeq };
+    return this.state;
+  }
+
+  /** Seen a usable pane in this session, even if its last update removed it. */
+  hasSeenActivePane(): boolean {
+    return this.sawActivePane;
+  }
+
+  /** The selected session's generation; reconnecting to it keeps the generation. */
+  get generation(): number {
+    return this.resets;
   }
 
   /**
@@ -130,10 +155,17 @@ export class StateSequencer {
    * `adoptInitialState`. Returns the client's state.
    */
   adopt(raw: unknown): ServerState {
-    const synced = this.synced;
     const answer = decodeServerStateOrThrow(raw);
+    const synced =
+      this.synced ||
+      (!this.awaitingReopenSnapshot &&
+        !this.diverged &&
+        this.lastDeltaSeq !== null &&
+        answer.seq !== undefined &&
+        answer.seq <= this.lastDeltaSeq);
     let state = adoptInitialState(answer, this.state, synced);
     this.diverged = false;
+    this.awaitingReopenSnapshot = false;
     // A synced stream carries on from its own sequence; an adopted answer
     // starts one at the answer's own number, and the deltas the stream
     // delivered above that number while the answer was on its way apply on
@@ -143,8 +175,8 @@ export class StateSequencer {
       this.lastDeltaSeq = answer.seq ?? null;
       state = this.applyHeld(state);
     }
-    this.state = this.stamp(state);
-    return this.state;
+    if (!this.diverged) this.baselineRetry = false;
+    return this.remember(state);
   }
 
   /**
@@ -159,18 +191,43 @@ export class StateSequencer {
     return this.state ? { _tag: 'State', state: this.state, seq: null } : IGNORE;
   }
 
-  /** A new connection opened: until its full state lands, an answer is the state to start from. */
+  /** A failed startup/reopen read still needs a baseline, even on a quiet stream. */
+  snapshotFailed(): boolean {
+    if (!this.state || this.awaitingReopenSnapshot) {
+      this.baselineRetry = true;
+      this.lose();
+    }
+    return this.diverged;
+  }
+
+  needsBaselineRetry(): boolean {
+    return this.baselineRetry;
+  }
+
+  /** A new connection opened: its answer can start a different sequence. */
   reopen(): void {
     this.synced = false;
+    this.awaitingReopenSnapshot = true;
+    this.baselineRetry = false;
+    this.held = [];
   }
 
   /** Forget everything (disconnect, session switch). */
   reset(): void {
+    this.resets += 1;
     this.state = null;
+    this.sawActivePane = false;
     this.lastDeltaSeq = null;
     this.synced = false;
+    this.awaitingReopenSnapshot = false;
+    this.baselineRetry = false;
     this.diverged = false;
     this.held = [];
+  }
+
+  private hold(delta: ServerDelta): void {
+    this.held.push(delta);
+    if (this.held.length > StateSequencer.MAX_HELD) this.held.shift();
   }
 
   /**

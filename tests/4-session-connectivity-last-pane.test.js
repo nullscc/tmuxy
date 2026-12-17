@@ -8,8 +8,10 @@
  */
 
 const {
+  clickMenuItem,
   describeE2E,
   focusPage,
+  openSession,
   typeInTerminal,
   pressEnter,
   waitForPaneCount,
@@ -17,9 +19,9 @@ const {
   waitForTerminalText,
   splitPaneKeyboard,
   waitForCondition,
-  delay,
 } = require('./helpers');
 const { tmuxExec } = require('./helpers/tmux-socket');
+const { waitForMonitorGone } = require('./helpers/monitor');
 
 /** The sessions tmux has, the app's hidden ones (`__tmuxy_stash`) aside. */
 const tmuxSessions = () => {
@@ -56,12 +58,62 @@ const overlayOptions = (page) =>
   });
 
 describeE2E('Scenario: the last pane closes', {}, (ctx) => {
+  test.each(['cold', 'warm'])(
+    'Kill Session lets the same page enter an existing %s session and run a command',
+    async (target) => {
+      const { page } = ctx;
+      const ended = ctx.session.name;
+      const survivor = `tmuxy_survivor_${Date.now()}`;
+      const survivorPane = tmuxExec(
+        `new-session -d -P -F '#{pane_id}' -s ${survivor} -x 120 -y 40`,
+      ).trim();
+      let watcher;
+      try {
+        if (target === 'warm') {
+          watcher = await ctx.browser.newPage();
+          await openSession(watcher, survivor);
+        }
+        await ctx.setupPage();
+        const documentStart = await page.evaluate(() => performance.timeOrigin);
+
+        // A fresh page with closed sidebars goes straight to Kill Session.
+        // No other session picker has populated its list.
+        const survivorOption = `[role="option"][data-session-name="${survivor}"]`;
+
+        await clickMenuItem(page, ['Session', 'Kill Session']);
+        await page.getByRole('button', { name: 'Kill Session', exact: true }).click();
+        const overlay = page.locator('.connection-overlay-detached');
+        await overlay
+          .getByText('The session ended.', { exact: true })
+          .waitFor({ state: 'visible' });
+        await overlay.locator(survivorOption).click();
+
+        await overlay.waitFor({ state: 'hidden', timeout: 15000 });
+        const scope = `[data-pane-id="${survivorPane}"]`;
+        await page.locator(`${scope} [role="log"]`).waitFor({ state: 'visible' });
+        await waitForShellPrompt(page);
+        // Raw keyboard input: no helper that clicks a pane or raises the
+        // window, either of which could conceal a broken keyboard handoff.
+        await page.keyboard.type('echo recovered-$((40+2))');
+        await pressEnter(page);
+        await waitForTerminalText(page, 'recovered-42', 15000, { scope });
+        const currentDocument = await page.evaluate(() => performance.timeOrigin);
+        expect(currentDocument).toBe(documentStart);
+        expect(tmuxSessions()).not.toContain(ended);
+      } finally {
+        await watcher?.close();
+        tmuxExec(`kill-session -t ${survivor}`);
+        await waitForMonitorGone(survivor);
+      }
+    },
+    120000,
+  );
+
   test('the overlay offers a new session first and not the one that ended; Enter starts it', async () => {
     const { page } = ctx;
     await ctx.setupPage();
     await focusPage(page);
     await waitForShellPrompt(page);
-    const attachedAt = Date.now();
     const ended = ctx.session.name;
     const before = tmuxSessions().filter((name) => name !== ended);
     let fresh = null;
@@ -73,10 +125,6 @@ describeE2E('Scenario: the last pane closes', {}, (ctx) => {
     await typeInTerminal(page, 'exit');
     await pressEnter(page);
     await waitForPaneCount(page, 1);
-    // A session that dies within MIN_HEALTHY_RUN (2 s, host/supervise.rs) of
-    // its first connect is taken for a failed start, and the server creates
-    // it again. A user's session has run longer than that; this one must too.
-    await delay(Math.max(0, attachedAt + 3000 - Date.now()));
     await typeInTerminal(page, 'exit');
     await pressEnter(page);
 

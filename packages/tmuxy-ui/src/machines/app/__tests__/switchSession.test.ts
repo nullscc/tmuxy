@@ -13,6 +13,7 @@ import { describe, it, expect } from 'vitest';
 import { pid, wid } from '../../../test/wire';
 import { modelPane, modelUpdate, modelWindow } from '../../../test/model';
 import { recorder, startApp } from '../../../test/app';
+import { TmuxOp } from '../../../domain/commands';
 import type { TmuxActorEvent } from '../../actors/tmuxActor';
 
 const TAB = wid('@0');
@@ -42,6 +43,21 @@ const initialFetches = (sent: TmuxActorEvent[]) =>
   sent.filter((e) => e.type === 'FETCH_INITIAL_STATE');
 
 describe('SWITCH_SESSION', () => {
+  it('drops input held for the first connection when choosing a different session', () => {
+    const store = recorder();
+    const actor = startApp({ actors: { tmuxStoreActor: store.logic }, connected: false });
+    actor.send({
+      type: 'DISPATCH_OP',
+      op: TmuxOp.SendKeys({ target: actor.getSnapshot().context.sessionName, keys: 'Enter' }),
+    });
+
+    actor.send({ type: 'SWITCH_SESSION', sessionName: 'other' });
+    actor.send({ type: 'TMUX_SESSION_SWITCHED' });
+    expect(actor.getSnapshot().context.heldCommands).toEqual([]);
+    expect(store.ops()).toEqual([]);
+    actor.stop();
+  });
+
   it('a window resize after the switch still resizes the new session', () => {
     const { actor, sent } = recordingApp();
     actor.send({ type: 'TMUX_CONNECTED' });
@@ -63,6 +79,35 @@ describe('SWITCH_SESSION', () => {
 });
 
 describe('TMUX_SESSION_SWITCHED', () => {
+  it('restores input and fetches state once after choosing a session from the ended-session list', () => {
+    const tmux = recorder();
+    const store = recorder();
+    const actor = startApp({ actors: { tmuxActor: tmux.logic, tmuxStoreActor: store.logic } });
+    actor.send({ type: 'SET_TARGET_SIZE', cols: 100, rows: 30 });
+    actor.send({ type: 'TMUX_DETACHED', reason: null });
+    actor.send({ type: 'SWITCH_SESSION', sessionName: 'other' });
+    const key = TmuxOp.SendKeys({ target: PANE, keys: 'Enter' });
+
+    expect(actor.getSnapshot().value).toBe('detached');
+    actor.send({ type: 'DISPATCH_OP', op: key });
+    expect(store.ops()).toEqual([]);
+    tmux.received.length = 0;
+
+    actor.send({ type: 'TMUX_SESSION_SWITCHED' });
+    actor.send({ type: 'DISPATCH_OP', op: key });
+    expect(actor.getSnapshot().value).toBe('idle');
+    expect(actor.getSnapshot().context).toMatchObject({
+      sessionName: 'other',
+      connected: true,
+      endedSessionName: null,
+    });
+    expect(initialFetches(tmux.received as TmuxActorEvent[])).toEqual([
+      { type: 'FETCH_INITIAL_STATE', cols: 100, rows: 30 },
+    ]);
+    expect(store.ops()).toEqual([key]);
+    actor.stop();
+  });
+
   // A session left less than the monitor's grace period ago still has its
   // monitor, which broadcasts nothing when the client comes back: the panes
   // cleared for the switch stayed cleared until something in tmux changed.

@@ -27,6 +27,44 @@ fn runtime() -> (Arc<SessionRuntime>, Arc<Recorded>) {
     (runtime, sink)
 }
 
+#[test]
+fn a_pane_removal_delta_forgets_only_the_closed_panes_images() {
+    let (runtime, _) = runtime();
+    let closed = crate::PaneId::from_number(1);
+    let surviving = crate::PaneId::from_number(2);
+    let also_closed = crate::PaneId::from_number(3);
+    let picture = crate::control_mode::StoredImage {
+        data: vec![1, 2, 3],
+        mime_type: "image/png".into(),
+    };
+    for pane in [&closed, &surviving, &also_closed] {
+        runtime.store_images(pane, vec![(1, picture.clone())]);
+        assert!(runtime.image(pane, 1).is_some());
+    }
+
+    runtime.emit_state(crate::StateUpdate::Delta {
+        delta: crate::TmuxDelta {
+            seq: 2,
+            panes: Some(HashMap::from([
+                (closed.clone(), None),
+                (
+                    surviving.clone(),
+                    Some(crate::PaneDelta {
+                        cursor_x: Some(1),
+                        ..Default::default()
+                    }),
+                ),
+                (also_closed.clone(), None),
+            ])),
+            ..Default::default()
+        },
+    });
+
+    assert!(runtime.image(&closed, 1).is_none());
+    assert!(runtime.image(&also_closed, 1).is_none());
+    assert_eq!(runtime.image(&surviving, 1).unwrap().data, picture.data);
+}
+
 type Resizes = Arc<Mutex<Vec<(u32, u32)>>>;
 
 fn resizing_monitor() -> (MonitorCommandSender, Resizes) {

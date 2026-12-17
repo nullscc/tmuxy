@@ -49,21 +49,9 @@ export interface ImeClipboardDeps {
 export function setupImeClipboardAndFocusListeners(deps: ImeClipboardDeps) {
   let isComposing = false;
   let compositionTarget: string | null = null;
-  let keyboardFocusEstablished = false;
-
-  const syncKeyboardInputTarget = () => {
-    const currentPane = inputPaneId(deps.keys.get());
-    setKeyboardInputTarget(currentPane);
-    if (document.activeElement === getMobileInput()) {
-      keyboardFocusEstablished = true;
-      return;
-    }
-    const target = realId(currentPane);
-    if (!touchIsPrimary() && !keyboardFocusEstablished && target !== null && nothingFocused()) {
-      focusKeyboardInput(target);
-      keyboardFocusEstablished = true;
-    }
-  };
+  let primaryPointerDown = false;
+  let focusFrame: number | null = null;
+  let stopped = false;
 
   /** No element holds the focus: the body, the root, or nothing at all. */
   const nothingFocused = () => {
@@ -76,26 +64,55 @@ export function setupImeClipboardAndFocusListeners(deps: ImeClipboardDeps) {
    * to the tab, a return to the window. The browser restores whatever element
    * it last had, which may be the body or a chrome control after a re-render
    * dropped the hidden input — and a keystroke from there is typed into
-   * nothing. Unless a form control, a frame or the tree holds the focus, the
-   * hidden input takes it for the active pane, so typing works at once.
+   * nothing. Unless a form control, a frame, a menu or the tree holds the
+   * focus, the hidden input takes it for the active pane.
    */
   const reclaimKeyboard = () => {
+    const keys = deps.keys.get();
+    if (!keys.enabled || ownerIsDrawn(keys.owner) || keys.paletteOpen) return;
     if (touchIsPrimary() || primaryPointerDown || hasNativeSelection()) return;
-    if (ownerIsDrawn(deps.keys.get().owner)) return;
-    // The palette's box holds the keyboard while it is open: giving it to a
-    // pane's input would have what is typed, a composition above all, land
-    // in the pane the palette is drawn over.
-    if (deps.keys.get().paletteOpen) return;
     const active = document.activeElement as HTMLElement | null;
     if (active === getMobileInput()) return;
-    if (isRealFormControl(active) || active?.tagName === 'IFRAME') return;
-    const paneId = realId(inputPaneId(deps.keys.get()));
+    if (
+      isRealFormControl(active) ||
+      active?.isContentEditable ||
+      active?.closest('iframe, [role="menu"]')
+    )
+      return;
+    const paneId = realId(inputPaneId(keys));
     if (paneId === null) return;
     focusKeyboardInput(paneId);
-    keyboardFocusEstablished = true;
   };
   const handleVisible = () => {
     if (document.visibilityState === 'visible') reclaimKeyboard();
+  };
+
+  // React can still be removing the old editor when keyboard ownership
+  // changes. Check after it settles; another control receiving focus wins.
+  const reclaimAfterRender = () => {
+    if (focusFrame !== null) return;
+    focusFrame = window.requestAnimationFrame(() => {
+      focusFrame = null;
+      if (nothingFocused()) reclaimKeyboard();
+    });
+  };
+
+  const syncKeyboardInputTarget = () => {
+    const keys = deps.keys.get();
+    setKeyboardInputTarget(inputPaneId(keys));
+    if (!keys.enabled || keys.paletteOpen || touchIsPrimary()) return;
+    if (nothingFocused()) reclaimKeyboard();
+    else if (isRealFormControl(document.activeElement)) reclaimAfterRender();
+  };
+
+  const handleFocusOut = (event: FocusEvent) => {
+    if (!event.relatedTarget && !touchIsPrimary() && isRealFormControl(event.target)) {
+      // Let the browser finish the focus change, but reclaim before another
+      // input event: a composition can start before the next frame.
+      queueMicrotask(() => {
+        if (!stopped && nothingFocused()) reclaimKeyboard();
+      });
+    }
   };
 
   const cleanupKeyboardInput = setupMobileKeyboard((typed, paneId) => {
@@ -223,7 +240,6 @@ export function setupImeClipboardAndFocusListeners(deps: ImeClipboardDeps) {
       const paneId = realId(deps.keys.get().activePaneId);
       if (paneId === null) return;
       focusKeyboardInput(paneId);
-      keyboardFocusEstablished = true;
       return;
     }
     const pane = active?.closest?.(
@@ -233,10 +249,8 @@ export function setupImeClipboardAndFocusListeners(deps: ImeClipboardDeps) {
     const paneId = realId(isModelPaneId(pane.dataset.paneId) ? pane.dataset.paneId : null);
     if (paneId === null) return;
     focusKeyboardInput(paneId);
-    keyboardFocusEstablished = true;
   };
 
-  let primaryPointerDown = false;
   const handlePointerDown = (event: PointerEvent) => {
     if (event.button === 0) primaryPointerDown = true;
   };
@@ -256,6 +270,7 @@ export function setupImeClipboardAndFocusListeners(deps: ImeClipboardDeps) {
   window.addEventListener('pointercancel', handlePointerCancel);
   window.addEventListener('pointerup', handlePointerUp);
   window.addEventListener('focusin', handleFocusIn);
+  window.addEventListener('focusout', handleFocusOut);
   window.addEventListener('focus', reclaimKeyboard);
   document.addEventListener('visibilitychange', handleVisible);
   window.addEventListener('compositionstart', handleCompositionStart);
@@ -266,8 +281,11 @@ export function setupImeClipboardAndFocusListeners(deps: ImeClipboardDeps) {
   document.addEventListener('selectionchange', handleSelectionChange);
 
   const cleanup = () => {
+    stopped = true;
+    if (focusFrame !== null) window.cancelAnimationFrame(focusFrame);
     cleanupKeyboardInput();
     window.removeEventListener('focusin', handleFocusIn);
+    window.removeEventListener('focusout', handleFocusOut);
     window.removeEventListener('focus', reclaimKeyboard);
     document.removeEventListener('visibilitychange', handleVisible);
     window.removeEventListener('pointerup', handlePointerUp);

@@ -10,12 +10,15 @@ use std::sync::Arc;
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{Map, Value};
 
+use super::tests::{mark_initial_sync_done, seed_active_pane};
+use super::{ControlModeEvent, StateAggregator};
 use crate::control_mode::images::{ImagePlacement, ImageProtocol};
 use crate::ids::test_ids::{pid, wid};
 use crate::layout::PaneTree;
 use crate::serde_fields::names;
 use crate::{
-    PaneDelta, TerminalCell, TmuxDelta, TmuxPane, TmuxState, TmuxWindow, WindowDelta, WindowType,
+    PaneDelta, StateUpdate, TerminalCell, TerminalLine, TmuxDelta, TmuxPane, TmuxState, TmuxWindow,
+    WindowDelta, WindowType,
 };
 
 /// A pane's fields a delta does not carry: the ids its entry is keyed by.
@@ -266,4 +269,123 @@ fn every_session_field_reaches_the_delta() {
             "changing `{field}` alone should send `{field}` alone"
         );
     }
+}
+
+#[test]
+fn one_redrawn_row_in_a_single_pane_is_sent_without_the_rest_of_the_screen() {
+    let mut agg = StateAggregator::new();
+    let pane = pid("%0");
+    seed_active_pane(&mut agg, "%0", "@0");
+    mark_initial_sync_done(&mut agg);
+    let print = |agg: &mut StateAggregator, content: &[u8]| {
+        agg.step(ControlModeEvent::Output {
+            pane_id: pane.clone(),
+            content: content.into(),
+        });
+    };
+    let screen = (1..=24)
+        .map(|row| format!("Initial terminal output, row {row:02}"))
+        .collect::<Vec<_>>()
+        .join("\r\n");
+    print(&mut agg, screen.as_bytes());
+    let Some(StateUpdate::Full { state: initial }) = agg.to_state_update() else {
+        panic!("a newly attached client needs a complete baseline");
+    };
+    let line_text =
+        |line: &TerminalLine| -> String { line.iter().map(|cell| cell.char.as_str()).collect() };
+    assert_eq!(initial.panes.len(), 1);
+    assert_eq!(initial.panes[0].content.len(), 24);
+    assert_eq!(
+        line_text(&initial.panes[0].content[23]).trim_end(),
+        "Initial terminal output, row 24"
+    );
+
+    for (index, (update, expected)) in [
+        (
+            b"\x1b[2;1H\x1b[Kprogress: done".as_slice(),
+            "progress: done",
+        ),
+        (b"\x1b[2;1H\x1b[K".as_slice(), ""),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        print(&mut agg, update);
+        let Some(StateUpdate::Delta { delta }) = agg.to_state_update() else {
+            panic!("a one-row redraw must not resend the entire screen");
+        };
+        assert_eq!(delta.seq, initial.seq + index as u64 + 1);
+        let panes = delta.panes.as_ref().unwrap();
+        assert_eq!(panes.len(), 1);
+        let rows = panes[&pane].as_ref().unwrap().content.as_ref().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(line_text(&rows[&1]).trim_end(), expected);
+
+        let snapshot = agg.to_client_state();
+        assert_eq!(snapshot.seq, delta.seq);
+        assert_eq!(
+            snapshot.panes[0].content.len(),
+            initial.panes[0].content.len()
+        );
+        for (row, line) in snapshot.panes[0].content.iter().enumerate() {
+            if row == 1 {
+                assert_eq!(line_text(line).trim_end(), expected);
+            } else {
+                assert_eq!(line, &initial.panes[0].content[row]);
+            }
+        }
+    }
+    assert!(agg.to_state_update().is_none());
+}
+
+#[test]
+fn a_client_joining_during_a_redraw_gets_the_committed_delta_baseline() {
+    let mut agg = StateAggregator::new();
+    let pane = pid("%0");
+    seed_active_pane(&mut agg, "%0", "@0");
+    mark_initial_sync_done(&mut agg);
+    let print = |agg: &mut StateAggregator, content: &[u8]| {
+        agg.step(ControlModeEvent::Output {
+            pane_id: pane.clone(),
+            content: content.into(),
+        });
+    };
+    print(&mut agg, b"A\r\nC");
+    let before_first_full = agg.to_client_state();
+    assert_eq!(before_first_full.seq, 0);
+    let Some(StateUpdate::Full { state: initial }) = agg.to_state_update() else {
+        panic!("expected the first snapshot");
+    };
+    assert_eq!(initial.seq, 1);
+    assert_eq!(before_first_full.panes[0].content, initial.panes[0].content);
+
+    // A GetState answer is taken while output waits for the next emission.
+    print(&mut agg, b"\x1b[1;1HB");
+    let joined = agg.to_client_state();
+    assert_eq!(joined.seq, initial.seq);
+    print(&mut agg, b"\x1b[1;1HA\x1b[2;1HD");
+    let Some(StateUpdate::Delta { delta }) = agg.to_state_update() else {
+        panic!("the second row changed, so the stream owes a delta");
+    };
+    assert_eq!(delta.seq, joined.seq + 1);
+    let rows = delta.panes.unwrap().remove(&pane).flatten().unwrap();
+    let rows = rows.content.unwrap();
+    assert_eq!(
+        rows.len(),
+        1,
+        "the first row returned to its last sent value"
+    );
+
+    let mut client_rows = joined.panes[0].content.as_ref().clone();
+    for (index, line) in rows {
+        client_rows[index] = line;
+    }
+    assert_eq!(
+        [
+            client_rows[0][0].char.as_str(),
+            client_rows[1][0].char.as_str()
+        ],
+        ["A", "D"],
+        "the joined screen must not keep an intermediate redraw"
+    );
 }

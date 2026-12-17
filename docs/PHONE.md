@@ -65,6 +65,8 @@ What one finger does on the terminal is `components/terminal/usePaneTouch.ts` ov
 
 The page is installable as a standalone app (`public/manifest.webmanifest`, the icons beside it and the meta tags in `index.html`); installed, `standalone.css` keeps the phone layout clear of the status bar and home indicator, and held sideways of the notch: the root's top inset puts the tab strip under the status bar's band, never beneath it. A phone's browser tints its own bars from the page: `theme-color` follows the theme's window colour (`infra/themeManager.ts`), and in a browser the body and the phone's fixed root paint that colour opaque, which is what Safari reads (a translucent one read as white). Installed, the status bar sits above the page (`default`, not `black-translucent`: under a status bar drawn over the page iOS 26 blurs the top edge whatever covers it); the phone's fixed, painted root is the box at that edge, and an opaque band covers the home indicator (`standalone.css`); an app installed under the old status bar still gets its missing height back (`standaloneShortfall` in `components/phone/usePhoneViewport.ts`).
 
+Install from the HTTPS URL. The manifest link uses the current site's credentials: with HTTP Basic auth, the browser can read the installation metadata once the user has signed in, without making the manifest or terminal routes public.
+
 ## The status line
 
 The status line under the terminal is the desktop's — the hints at the left, the host beside the session at the right — in the same small type, 80% of the terminal's font at the phone's cell, on a row just tall enough for it, so the line written for 80 columns fits the screen's.

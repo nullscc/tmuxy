@@ -386,11 +386,11 @@ export interface AppMachineContext {
   /** Sessions a snapshot could bring back; see {@link RestorableSession}. */
   restorableSessions: RestorableSession[];
   /**
-   * The attached session ended: tmux closed this client for a reason other
-   * than a detach (its last pane exited, it was killed). Cleared on the next
-   * connection. A detach leaves it false: that session is still running.
+   * The name tmux closed, from its exit notice (last pane or kill). It
+   * remains hidden in the picker while another session is attaching; a
+   * deliberate detach keeps its still-running session available.
    */
-  sessionEnded: boolean;
+  endedSessionName: string | null;
   /** The launch notice about the user's own tmux server, while it is on screen. */
   ownTmuxNotice: OwnTmuxNotice | null;
 }
