@@ -1,10 +1,10 @@
 /**
  * The zoom: the terminal's scale in the browser — the grid, not tmux's zoom
  * — set by the bar under the keys (PhoneDivider), which also folds the
- * terminal away, or by a double tap on it, which jumps to twice the size
- * and back (domain/phoneSplit.ts). Past its own size the finger pans it.
- * App.tsx draws it, scrolled to the point a double tap hit. The split is
- * kept per device. *
+ * terminal away, or by a double tap in the overview. A double tap in the
+ * readable phone width instead gives the shared window back. App.tsx draws
+ * the local zoom scrolled to the point a double tap hit. The split is kept
+ * per device.
  * The bottom view: under the keys a phone shows the app menu, the tabs/panes
  * tree or the dock — the pinned terminal the desktop keeps in its right
  * column, the same `sidebar-right` window, created the same way on first
@@ -18,7 +18,7 @@ import { PHONE_DOCK_VIEW } from '../../../domain/ui/phoneAreas';
 import { assign, sendTo } from 'xstate';
 import { act, type EnqueueAction } from '../actionTypes';
 import { selectRightSidebarPane } from '../../selectors/panesAndSidebars';
-import { releaseKeyboard } from '../helpers';
+import { phoneShowsReadableGrid, releaseKeyboard } from '../helpers';
 import { DEFAULT_SPLIT, toggleZoom } from '../../../domain/phoneSplit';
 import { savePhoneSplitPref } from '../../../infra/prefs';
 import { readablePhoneGrid } from '../../../infra/dom/phoneLayout';
@@ -31,7 +31,14 @@ function resetPhoneScale(enqueue: EnqueueAction): void {
 
 export const phoneActions = {
   phone_toggleZoom: act(({ context, event, enqueue }) => {
-    if (event.type !== 'TOGGLE_PHONE_ZOOM') return;
+    if (event.type !== 'TOGGLE_PHONE_ZOOM' || context.phoneViewportPending !== null) return;
+    // A touch can finish on the old pane after another tab has come forward.
+    const pane = context.panes.find((p) => p.tmuxId === event.paneId);
+    if (!pane || pane.windowId !== context.activeWindowId) return;
+    if (phoneShowsReadableGrid(context)) {
+      enqueue.raise({ type: 'PHONE_SET_VIEWPORT_OWNER', claim: false });
+      return;
+    }
     const split = toggleZoom({ zoom: context.phoneZoom, collapsed: context.phoneCollapsed });
     savePhoneSplitPref(split);
     enqueue(
@@ -90,7 +97,7 @@ export const phoneActions = {
     const previous = context.phoneViewport;
     const phoneViewport =
       event.cols !== null
-        ? { windowId: event.windowId, cols: event.cols, resetZoomOnReturn: !active }
+        ? { windowId: event.windowId, cols: event.cols, resetZoomOnReadable: true }
         : previous?.windowId === event.windowId
           ? null
           : previous;
@@ -105,9 +112,11 @@ export const phoneActions = {
 
   phone_applyViewportScale: act(({ context, enqueue }) => {
     const width = context.phoneViewport;
-    if (!width?.resetZoomOnReturn || width.windowId !== context.activeWindowId) return;
-    enqueue(assign({ phoneViewport: { ...width, resetZoomOnReturn: false } }));
-    resetPhoneScale(enqueue);
+    // The request can be answered before the resized grid is drawn, or
+    // while another tab is current. Clear local zoom once it does appear.
+    if (!width?.resetZoomOnReadable || !phoneShowsReadableGrid(context)) return;
+    enqueue(assign({ phoneViewport: { ...width, resetZoomOnReadable: false } }));
+    if (context.phoneZoom > 1 || context.phoneCollapsed) resetPhoneScale(enqueue);
   }),
 
   phone_resetViewport: act(({ context, enqueue }) => {

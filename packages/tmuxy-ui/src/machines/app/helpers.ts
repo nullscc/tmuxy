@@ -93,17 +93,15 @@ export function fittedGridCell(
  * wider, the phone returns to the overview instead of stretching its grid.
  */
 export function phoneShowsReadableGrid(
-  context: Pick<Ctx, 'phoneLayout' | 'phoneViewport' | 'activeWindowId'>,
-  actualCols: number,
+  context: Pick<Ctx, 'phoneLayout' | 'phoneViewport' | 'activeWindowId' | 'panes'>,
+  actualCols?: number,
 ): boolean {
   const width = context.phoneViewport;
-  return (
-    context.phoneLayout &&
-    width !== null &&
-    width.windowId === context.activeWindowId &&
-    actualCols > 0 &&
-    actualCols <= width.cols
-  );
+  if (!context.phoneLayout || !width || width.windowId !== context.activeWindowId) return false;
+  const cols =
+    actualCols ??
+    gridExtent(context.panes, width.windowId, { cols: PHONE_COLS, rows: PHONE_ROWS }).cols;
+  return cols > 0 && cols <= width.cols;
 }
 
 export const STATUS_MESSAGE_DURATION = 5000;

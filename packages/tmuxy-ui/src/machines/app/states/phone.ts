@@ -1,9 +1,9 @@
 /**
  * phone state — what only the phone layout has (infra/dom/phoneLayout.ts).
  *
- * Every event here is spread into the machine root: the zoom is drawn by the
- * client alone, and the bottom view's dock reaches tmux through the same
- * sidebar ops the desktop's right column uses.
+ * Every event here is spread into the machine root. Picture zoom is local,
+ * while readable width changes shared sizing. The dock reaches tmux through
+ * the same sidebar ops the desktop's right column uses.
  */
 
 export const phoneGlobalEvents = {
@@ -12,5 +12,7 @@ export const phoneGlobalEvents = {
   SET_PHONE_BOTTOM_VIEW: { actions: 'phone_setBottomView' },
   SET_PHONE_DOCK_SIZE: { actions: 'phone_setDockSize' },
   PHONE_SET_VIEWPORT_OWNER: { actions: 'phone_setViewportOwner' },
-  PHONE_VIEWPORT_OWNER_ANSWERED: { actions: 'phone_viewportOwnerAnswered' },
+  PHONE_VIEWPORT_OWNER_ANSWERED: {
+    actions: ['phone_viewportOwnerAnswered', 'phone_applyViewportScale'],
+  },
 } as const;

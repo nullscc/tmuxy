@@ -1,10 +1,23 @@
 /**
  * A phone can resize a newly opened tmux tab for larger type. The shell
- * wraps, a finger can read its earlier output, and yielding restores the overview.
+ * wraps, a finger can read its earlier output, and the next double tap
+ * restores the overview instead of magnifying the narrow terminal.
  */
 
-const { PHONE, phoneContext, swipe, waitForPhoneGrid } = require('./helpers/phone');
-const { describeE2E, waitForCondition, waitForCopyMode, waitForShellPrompt } = require('./helpers');
+const {
+  PHONE,
+  phoneContext,
+  doubleTapTerminal,
+  swipe,
+  waitForPhoneGrid,
+} = require('./helpers/phone');
+const {
+  describeE2E,
+  waitForCondition,
+  waitForCopyMode,
+  waitForSettled,
+  waitForShellPrompt,
+} = require('./helpers');
 const { tmuxPane } = require('./helpers/tmux-read');
 
 const LIVE = '.pane-live-screen';
@@ -91,6 +104,38 @@ async function enterCommand(page, command) {
   await page.keyboard.press('Enter');
 }
 
+function viewportWidths(page) {
+  return page.getByTestId('phone-zoom-viewport').evaluate((viewport) => ({
+    visible: viewport.clientWidth,
+    drawn: viewport.querySelector('.phone-picture').getBoundingClientRect().width,
+    scrollable: viewport.scrollWidth,
+  }));
+}
+
+async function waitForRestoredOverview(page, paneId, overview, glyphHeight) {
+  let last;
+  return waitForCondition(
+    page,
+    async () => {
+      const { width, height } = tmuxPane(paneId);
+      const widths = await viewportWidths(page);
+      const marker = await visibleMarker(page, { marker: 'BACK_TO_LIVE', scope: LIVE });
+      last = { width, height, widths, marker };
+      return (
+        width === overview.width &&
+        height === overview.height &&
+        widths.visible > 0 &&
+        widths.scrollable <= widths.visible + 1 &&
+        marker !== null &&
+        Math.abs(marker.height - glyphHeight) <= 0.5
+      );
+    },
+    10000,
+    () =>
+      `the original ${overview.width}×${overview.height} grid and full overview (last: ${JSON.stringify(last)})`,
+  );
+}
+
 describeE2E('Phone width takeover', { context: phoneContext(PHONE) }, (ctx) => {
   test('phone width wraps large text, a swipe reads earlier output, and release restores the overview', async () => {
     await ctx.setupPage();
@@ -123,6 +168,20 @@ describeE2E('Phone width takeover', { context: phoneContext(PHONE) }, (ctx) => {
     const small = await waitForMarker(page, 'OVERVIEW_CELL');
     await showKeyboard(page, false);
 
+    await doubleTapTerminal(page);
+    await waitForCondition(
+      page,
+      async () => {
+        const { visible, drawn } = await viewportWidths(page);
+        return visible > 0 && drawn > visible * 1.5;
+      },
+      5000,
+      'the double tap to magnify the picture past the viewport',
+    );
+    await waitForSettled(page);
+    const magnified = tmuxPane(paneId);
+    expect([magnified.width, magnified.height]).toEqual([overview.width, overview.height]);
+
     await page.getByRole('tab', { name: 'Menu', exact: true }).tap();
     await page.getByTestId('phone-use-phone-width').tap();
     const narrow = await waitForCondition(
@@ -150,6 +209,8 @@ describeE2E('Phone width takeover', { context: phoneContext(PHONE) }, (ctx) => {
     expect(secondLine.top - firstLine.top).toBeCloseTo(firstLine.rowHeight, 0);
     expect(secondLine.fontSize).toBeGreaterThanOrEqual(13);
     expect(secondLine.height).toBeGreaterThan(small.height + 3);
+    const fitted = await viewportWidths(page);
+    expect(fitted.scrollable).toBeLessThanOrEqual(fitted.visible + 1);
     await showKeyboard(page, false);
     const wasVisible = await visibleMarker(page, { marker: oldMarker, scope: LIVE });
     expect(wasVisible).toBeNull();
@@ -174,14 +235,17 @@ describeE2E('Phone width takeover', { context: phoneContext(PHONE) }, (ctx) => {
     await waitForMarker(page, 'BACK_TO_LIVE');
     await showKeyboard(page, false);
 
+    await doubleTapTerminal(page);
+    await waitForRestoredOverview(page, paneId, overview, small.height);
+
+    await page.getByTestId('phone-use-phone-width').tap();
+    await waitForCondition(
+      page,
+      () => tmuxPane(paneId).width === narrow.width,
+      10000,
+      'the menu to take the narrower real window again',
+    );
     await page.getByTestId('phone-use-desktop-width').tap();
-    await waitForPhoneGrid(page);
-    const restored = tmuxPane(paneId);
-    expect({ width: restored.width, height: restored.height }).toEqual({
-      width: overview.width,
-      height: overview.height,
-    });
-    const restoredType = await waitForMarker(page, 'BACK_TO_LIVE');
-    expect(restoredType.height).toBeCloseTo(small.height, 0);
+    await waitForRestoredOverview(page, paneId, overview, small.height);
   }, 120000);
 });

@@ -471,7 +471,7 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
             lastTapRef.current = null;
             lastTapToggledRef.current = false;
             haptics.trigger(15);
-            send({ type: 'TOGGLE_PHONE_ZOOM', x: tap.x, y: tap.y });
+            send({ type: 'TOGGLE_PHONE_ZOOM', paneId, x: tap.x, y: tap.y });
             return;
           }
           lastTapRef.current = tap;
