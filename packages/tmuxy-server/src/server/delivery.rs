@@ -84,6 +84,10 @@ pub(super) fn cached(path: &str, mime: &str, body: Vec<u8>, request: &HeaderMap)
         response
             .headers_mut()
             .insert(header::CACHE_CONTROL, HeaderValue::from_static(IMMUTABLE));
+        // Stream cold bundle downloads through Nginx without using its temporary files.
+        response
+            .headers_mut()
+            .insert("x-accel-buffering", HeaderValue::from_static("no"));
         return response;
     }
     let etag = etag_of(&body);
@@ -144,7 +148,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_fingerprinted_file_is_kept_for_good() {
+    async fn a_fingerprinted_file_keeps_browser_cache_without_proxy_buffering() {
         let response = cached(
             "assets/index-DcgKV4k9.js",
             "text/javascript; charset=utf-8",
@@ -153,6 +157,7 @@ mod tests {
         );
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(cache_control(&response), IMMUTABLE);
+        assert_eq!(response.headers().get("x-accel-buffering").unwrap(), "no");
         assert_eq!(body_len(response).await, 6);
     }
 
@@ -165,6 +170,7 @@ mod tests {
             &HeaderMap::new(),
         );
         assert_eq!(first.status(), StatusCode::OK);
+        assert!(!first.headers().contains_key("x-accel-buffering"));
         assert_eq!(cache_control(&first), REVALIDATE);
         let etag = first.headers()[header::ETAG].clone();
 
