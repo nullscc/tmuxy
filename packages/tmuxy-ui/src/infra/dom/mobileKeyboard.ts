@@ -23,15 +23,53 @@ import type { PaneId } from '../../domain/ids';
 
 let input: HTMLInputElement | null = null;
 let activePaneId: PaneId | null = null;
-let onText: ((text: string, paneId: PaneId | null) => void) | null = null;
+type TextSink = (text: string, paneId: PaneId | null) => boolean | void;
+let onText: TextSink | null = null;
 let handlerOwner: symbol | null = null;
 let composition: { paneId: PaneId | null } | null = null;
-let suppressCommittedText: string | null = null;
+let suppressCommit: { text: string; replay: boolean } | null = null;
 let clearSuppressionTimer: number | null = null;
 let keyboardTarget = '';
 
+// Some phone keyboards emit literal letters first, then confirm that same
+// word as a candidate. Remember only the bounded, contiguous word this
+// editor actually sent. A null word stays ineligible until a separator.
+let sentWord: string | null = '';
+const MAX_PREDICTED_WORD = 64;
+
+export function resetMobilePrediction(): void {
+  sentWord = '';
+}
+
+function forwardText(text: string, target: PaneId | null): void {
+  if (!text) return;
+  if (onText?.(text, target) !== true || target !== activePaneId || !touchIsPrimary()) {
+    resetMobilePrediction();
+    return;
+  }
+  const tail = /[A-Za-z0-9'’-]+$/.exec(text)?.[0] ?? '';
+  const word = tail === text ? (sentWord === null ? null : sentWord + tail) : tail;
+  sentWord = word !== null && word.length <= MAX_PREDICTED_WORD ? word : null;
+}
+
+function replayedWordRemainder(text: string): string | null {
+  if (!touchIsPrimary() || !sentWord || !/[A-Za-z]/.test(sentWord) || !text.startsWith(sentWord))
+    return null;
+  const remainder = text.slice(sentWord.length);
+  return /^ *$/.test(remainder) ? remainder : null;
+}
+
+function takeCommitEcho(text: string): string | null {
+  const committed = suppressCommit;
+  if (committed === null || !text.startsWith(committed.text)) return null;
+  const remainder = text.slice(committed.text.length);
+  if (remainder && !(committed.replay && /^ +$/.test(remainder))) return null;
+  clearCommitSuppression();
+  return remainder;
+}
+
 function clearCommitSuppression(): void {
-  suppressCommittedText = null;
+  suppressCommit = null;
   if (clearSuppressionTimer !== null) {
     window.clearTimeout(clearSuppressionTimer);
     clearSuppressionTimer = null;
@@ -40,6 +78,7 @@ function clearCommitSuppression(): void {
 
 /** Separate an unfinished composition from the next editor's input stream. */
 export function retireMobileComposition(): void {
+  resetMobilePrediction();
   const editor = input;
   if (!editor || composition === null) return;
   const focused = document.activeElement === editor;
@@ -79,6 +118,10 @@ function ensureInput(): HTMLInputElement {
     left: '-100px',
   });
 
+  editor.addEventListener('blur', () => {
+    if (input === editor) resetMobilePrediction();
+  });
+
   editor.addEventListener('compositionstart', () => {
     if (input !== editor) return;
     composition = { paneId: activePaneId };
@@ -87,12 +130,15 @@ function ensureInput(): HTMLInputElement {
 
   editor.addEventListener('compositionend', (event) => {
     if (input !== editor) return;
+    const started = composition !== null;
     const target = composition?.paneId ?? activePaneId;
     composition = null;
     if (event.data && onText) {
       clearCommitSuppression();
-      onText(event.data, target);
-      suppressCommittedText = event.data;
+      const remainder =
+        started && target === activePaneId ? replayedWordRemainder(event.data) : null;
+      forwardText(remainder ?? event.data, target);
+      suppressCommit = { text: event.data, replay: remainder !== null };
       clearSuppressionTimer = window.setTimeout(clearCommitSuppression, 0);
     }
     editor.value = '';
@@ -103,12 +149,15 @@ function ensureInput(): HTMLInputElement {
     const inputEvent = event as InputEvent;
     if (inputEvent.isComposing || inputEvent.inputType === 'insertCompositionText') return;
 
-    if (inputEvent.inputType === 'insertText' && inputEvent.data && onText) {
-      // IMEs can return to regular input without delivering compositionend.
-      // The browser's input metadata decides whether this text is ready.
-      retireMobileComposition();
-      if (inputEvent.data === suppressCommittedText) clearCommitSuppression();
-      else onText(inputEvent.data, activePaneId);
+    const { data, inputType } = inputEvent;
+    const replacement = inputType === 'insertReplacementText' && touchIsPrimary();
+    if (data && (inputType === 'insertText' || replacement)) {
+      const remainder = takeCommitEcho(data) ?? (replacement ? replayedWordRemainder(data) : null);
+      // IMEs can return to ordinary input without delivering compositionend.
+      if (composition !== null) retireMobileComposition();
+      // A different correction is not an append. Only the separator on a
+      // confirmed replay can be sent without editing the application's line.
+      forwardText(remainder ?? (replacement ? '' : data), activePaneId);
     }
     editor.value = '';
   });
@@ -133,11 +182,10 @@ export function touchIsPrimary(): boolean {
   return window.matchMedia('(pointer: coarse)').matches;
 }
 
-export function setupMobileKeyboard(
-  handler: (text: string, paneId: PaneId | null) => void,
-): () => void {
+export function setupMobileKeyboard(handler: TextSink): () => void {
   const owner = Symbol();
   handlerOwner = owner;
+  resetMobilePrediction();
   onText = handler;
   ensureInput();
   return () => {
@@ -146,6 +194,7 @@ export function setupMobileKeyboard(
     onText = null;
     activePaneId = null;
     composition = null;
+    resetMobilePrediction();
     clearCommitSuppression();
     if (input) {
       input.value = '';
@@ -159,6 +208,7 @@ export function getMobileInput(): HTMLInputElement | null {
 }
 
 export function setKeyboardInputTarget(paneId: PaneId | null): void {
+  if (activePaneId !== paneId) resetMobilePrediction();
   activePaneId = paneId;
 }
 
@@ -170,6 +220,7 @@ export function setKeyboardInputTarget(paneId: PaneId | null): void {
  * means, rather than sleeping and hoping.
  */
 export function markKeyboardTarget(target: string): void {
+  if (keyboardTarget !== target) resetMobilePrediction();
   keyboardTarget = target;
   if (input) input.dataset.keyboardTarget = target;
 }
@@ -229,6 +280,7 @@ export function raiseMobileKeyboard(paneId: PaneId): void {
  * pane keys go to when it is down, through the latched ctrl and alt.
  */
 export function typeText(text: string): void {
+  resetMobilePrediction();
   onText?.(text, activePaneId);
 }
 

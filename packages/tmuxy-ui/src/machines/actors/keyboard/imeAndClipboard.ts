@@ -11,6 +11,7 @@ import type { AnyActorRef } from 'xstate';
 import {
   focusKeyboardInput,
   getMobileInput,
+  resetMobilePrediction,
   retireMobileComposition,
   touchIsPrimary,
   setKeyboardInputTarget,
@@ -126,18 +127,21 @@ export function setupImeClipboardAndFocusListeners(deps: ImeClipboardDeps) {
 
   const cleanupKeyboardInput = setupMobileKeyboard((typed, paneId) => {
     const keys = deps.keys.get();
-    if (!keys.enabled || keys.sessionMenuOpen || ownerIsDrawn(keys.owner)) return;
+    if (!keys.enabled || keys.sessionMenuOpen || ownerIsDrawn(keys.owner)) return false;
     let text = claimTypedText(typed, deps.parent, keys);
-    if (!text) return;
-    if (getLatches().ctrl !== 'off' || getLatches().alt !== 'off') {
+    if (!text) return false;
+    const { ctrl, alt } = getLatches();
+    const latched = ctrl !== 'off' || alt !== 'off';
+    if (latched) {
       const [first, ...rest] = [...text];
       if (first) pressKey(first);
       text = rest.join('');
-      if (!text) return;
+      if (!text) return false;
     }
     const textTarget =
       paneId === null ? deps.keys.get().target : (realId(paneId) ?? deps.keys.get().sessionName);
     deps.parent.send({ type: 'DISPATCH_OP', op: TmuxOp.SendText({ target: textTarget, text }) });
+    return text === typed && !latched && !keys.ask;
   });
 
   const handleCompositionStart = (event: CompositionEvent) => {
@@ -181,6 +185,7 @@ export function setupImeClipboardAndFocusListeners(deps: ImeClipboardDeps) {
     if (!keys.enabled) return;
     if (isRealFormControl(event.target)) return;
     event.preventDefault();
+    resetMobilePrediction();
     if (keys.sessionMenuOpen) return;
     // Filtered here as well as in the command: a clipboard of nothing but
     // controls is no paste at all, rather than an empty command.

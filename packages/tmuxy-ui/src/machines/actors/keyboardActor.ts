@@ -7,7 +7,11 @@ import { jumpDigit, jumpHintMode } from '../../domain/jumpHints';
 import { clearNativeSelection, terminalSelection } from '../../infra/dom/nativeSelection';
 import { fromCallback, type AnyActorRef, type EventObject } from 'xstate';
 import type { KeyBindings } from '../../domain/wire';
-import { getMobileInput, markKeyboardTarget } from '../../infra/dom/mobileKeyboard';
+import {
+  getMobileInput,
+  markKeyboardTarget,
+  resetMobilePrediction,
+} from '../../infra/dom/mobileKeyboard';
 import { TmuxOp } from '../../domain/commands';
 import { clientKeyFor, splitTableSwitch } from '../../domain/keyTables';
 import type { CoreActionId } from '../../domain/actions/registry';
@@ -180,8 +184,10 @@ export function createKeyboardActor(
       if (run.kind === 'event') input.parent.send(run.event);
     };
 
-    const notifyKeyPress = (event: KeyboardEvent) =>
+    const notifyKeyPress = (event: KeyboardEvent) => {
+      resetMobilePrediction();
       input.parent.send({ type: 'KEY_PRESS', key: event.key });
+    };
 
     // A selection over terminal text is already on the clipboard (copied on
     // the release that made it). The next key — Ctrl+C, Cmd+C, a letter —
@@ -264,6 +270,7 @@ export function createKeyboardActor(
           rootBound: (key) => currentBindings(ctx.keybindings).root.has(key),
         })
       ) {
+        resetMobilePrediction();
         return;
       }
 
