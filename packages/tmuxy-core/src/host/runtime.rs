@@ -95,6 +95,9 @@ pub struct SessionRuntime {
     /// greeted with.
     ui_layout: Mutex<Option<UiLayoutPayload>>,
     sizes: Mutex<Sizes>,
+    /// The web stream registers before its first request, independently of
+    /// passive size reports. `true` means a claim may have been queued.
+    viewport_clients: Mutex<HashMap<ClientId, bool>>,
     preview: Arc<PreviewPages>,
     preview_scope: String,
     restore: bool,
@@ -114,6 +117,7 @@ impl SessionRuntime {
             bindings: Mutex::new(None),
             ui_layout: Mutex::new(None),
             sizes: Mutex::new(Sizes::default()),
+            viewport_clients: Mutex::new(HashMap::new()),
             preview: config.preview,
             preview_scope: config.preview_scope,
             restore: config.restore && !snapshot::restore_disabled(),
@@ -278,6 +282,7 @@ impl SessionRuntime {
     }
 
     pub async fn client_left(&self, client: ClientId) {
+        self.release_viewport_client(client).await;
         let had_size = {
             let mut sizes = self.lock_sizes();
             if sizes.latest == Some(client) {
@@ -502,6 +507,7 @@ async fn clean_appimage_env(tx: &MonitorCommandSender) -> Result<(), crate::Comm
 
 mod emitter;
 mod ui_layout;
+mod viewport;
 
 #[cfg(test)]
 #[path = "runtime_tests.rs"]

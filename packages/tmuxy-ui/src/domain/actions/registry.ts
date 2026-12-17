@@ -398,6 +398,16 @@ export const CORE_ACTIONS = {
     scope: 'none',
     menu: 'view-font-reset',
   },
+  'core.phone.viewport.claim': {
+    title: 'Use phone width',
+    scope: 'none',
+    menu: 'phone-use-phone-width',
+  },
+  'core.phone.viewport.release': {
+    title: 'Use desktop width',
+    scope: 'none',
+    menu: 'phone-use-desktop-width',
+  },
   'core.cursor-blink.toggle': {
     title: 'Blinking Cursor',
     scope: 'none',

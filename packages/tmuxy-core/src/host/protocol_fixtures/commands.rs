@@ -10,11 +10,11 @@ use super::{
     assert_fixture, canonical_bindings, canonical_state, canonical_theme_settings, cell,
     styled_cell,
 };
-use crate::host::{ClientCommand, ConnectionInfo, HostEvent};
-use crate::PaneId;
+use crate::host::{command::ViewportSize, ClientCommand, ConnectionInfo, HostEvent};
+use crate::{PaneId, WindowId};
 
 /// How many variants `ClientCommand` has; [`variant`] numbers them.
-const COMMANDS: usize = 42;
+const COMMANDS: usize = 43;
 
 /// Each variant's number, `0..COMMANDS`. Exhaustive, so a new command does
 /// not compile until it is numbered here, and then the tests below want a
@@ -64,6 +64,7 @@ fn variant(cmd: &ClientCommand) -> usize {
         C::DeleteProfile { .. } => 39,
         C::RunCloseGuards { .. } => 40,
         C::EditUiLayout { .. } => 41,
+        C::SetViewportOwner { .. } => 42,
     }
 }
 
@@ -95,6 +96,10 @@ fn every_request() -> Vec<ClientCommand> {
         C::SetClientSize {
             cols: 120,
             rows: 40,
+        },
+        C::SetViewportOwner {
+            window_id: WindowId::from_number(3),
+            size: Some(ViewportSize { cols: 44, rows: 24 }),
         },
         C::RunTmuxCommand {
             command: s("split-window -h"),
@@ -253,6 +258,7 @@ fn every_command_answer_matches_its_fixture() {
     let answers: Vec<(&str, Vec<serde_json::Value>)> = vec![
         ("get_initial_state", json(&canonical_state())),
         ("set_client_size", null()),
+        ("set_viewport_owner", null()),
         ("run_tmux_command", null()),
         ("query_tmux", vec!["%0 bash\n".into()]),
         (

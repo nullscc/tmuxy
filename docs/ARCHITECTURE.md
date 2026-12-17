@@ -87,15 +87,20 @@ Process icons follow the same rule: `@tmuxy-icon-<process>` gives a process one 
 
 ## Multi-Client Viewport Sizing
 
-Each client reports the viewport its pane container holds, in cells of the font it measures. The server sizes the session from those reports by the config's `@tmuxy-size` and sends the resize through the monitor's control-mode connection. The policy is parsed in `tmuxy-core/src/client_size.rs`, read with the appearance options, and applied in `tmuxy-server/src/sse/clients.rs`.
+Clients report viewports in cells; the monitor resizes windows in-band.
+`tmuxy-core/src/client_size.rs` parses `@tmuxy-size` and clamps reports to a
+minimum. Non-fixed policies defer to eligible native clients, including on
+background and linked windows. Native discovery precedes resizing; control-mode,
+ignore-size and suspended clients are excluded, and status rows are subtracted.
+Native handoff and graceful exit restore the original sizing policy.
 
-Native clients are sampled in-band. Except under a fixed policy, their eligible
-windows retain native sizing, including background and linked windows.
-Control-mode, ignore-size and suspended clients are excluded; status rows are
-subtracted. Initial attach waits for discovery. Native handoff and graceful
-exit return the original sizing policy.
+[Use phone width](PHONE.md#larger-type-with-real-line-wrapping) is a temporary
+override for one window, tied to the requesting web stream. A tmux window marker
+coordinates linked monitors. Ordinary reports never claim it. The phone, desktop
+prefix F8 or a disconnect can release it; fixed and operator-manual sizes are
+protected.
 
-For windows without native viewers, the browser reports resolve as follows:
+For windows without native viewers or a phone claim, browser reports resolve as follows:
 
 | `@tmuxy-size` | the session is | clients draw it |
 | --- | --- | --- |
@@ -104,12 +109,12 @@ For windows without native viewers, the browser reports resolve as follows:
 | `latest` | the viewport of the client used last: the last to send a command or report a new size | a smaller client scales down to fit |
 | `COLSxROWS` (`80x25`) | that grid, whatever the clients report | every client scales the grid to fill its container, up or down |
 
-`fittedGridCell` (`tmuxy-ui/src/machines/app/helpers.ts`, over `domain/gridFit.ts`) fits the actual grid's cells and font; chrome keeps its measured cell. Oversized grids fit even under `smallest`. The phone reports its nominal 80 × 24 viewport separately, fitting the actual grid's full width and height; zoom changes only its local picture. Under a fixed size, opening a sidebar scales the browser's grid rather than re-tiling; the desktop app widens the OS window by the column (`grow_window`, as far as the screen allows), then narrows it when closed.
-
-Clients share one terminal grid: local fitting changes its presentation, not
-application cursor coordinates or line breaks.
-
-A report is taken no smaller than a floor (`MIN_CLIENT_COLS` × `MIN_CLIENT_ROWS` in `client_size.rs`): a grid that measured as a sliver mid-load, or a forged size, must not shrink the session to nothing for every other client under `smallest`.
+`fittedGridCell` (`tmuxy-ui/src/machines/app/helpers.ts`) fits the actual grid
+even under `smallest`; chrome keeps its measured cell. The phone's overview
+usually reports 80 × 24. Local fitting or zoom changes presentation, not the
+shared grid's cursor positions or line breaks. Under a fixed size a sidebar
+scales the browser's grid; the desktop app instead widens its OS window up to
+the screen edge, then narrows it when the sidebar closes.
 
 The desktop app has one client per window, so only a fixed size changes anything there.
 

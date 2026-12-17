@@ -33,7 +33,7 @@ pub(crate) use order::GATE_GRACE;
 pub use preview::{preview_page_handler, stage_preview_handler};
 
 use clients::cleanup_connection;
-pub(crate) use clients::{hold_for_agent, monitor_for_agent, new_window_client_size};
+pub(crate) use clients::{hold_for_agent, monitor_for_agent};
 use commands::command_failure;
 #[cfg(test)]
 use commands::handle_command;

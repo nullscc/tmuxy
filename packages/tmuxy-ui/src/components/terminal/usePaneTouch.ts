@@ -26,7 +26,7 @@
  * began, and the pinch is the browser's zoom (`touch-action: pinch-zoom`).
  */
 
-import { useCallback, useEffect, useRef, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { Effect, Fiber } from 'effect';
 import type { AppMachineEvent } from '../../machines/types/events';
 import { sendScrollLines, takeWholeRows, scrollByRows } from './scrollUtils';
@@ -64,11 +64,11 @@ interface ZoomGesture {
   scale: number;
 }
 
-function readZoomGesture(target: EventTarget | null): ZoomGesture | null {
+function readZoomGesture(target: EventTarget | null, zoomed: boolean): ZoomGesture | null {
   const viewport =
     target instanceof Element ? target.closest<HTMLElement>(PHONE_ZOOM_VIEWPORT) : null;
   const frame = viewport?.closest<HTMLElement>(PHONE_ZOOM_FRAME);
-  if (!viewport || !frame) return null;
+  if (!viewport || !frame || (!zoomed && !frame.classList.contains('is-readable'))) return null;
   const scale = Number(frame.style.getPropertyValue('--phone-zoom'));
   return { viewport, frame, edges: scrollEdges(viewport), scale: scale > 1 ? scale : 1 };
 }
@@ -80,6 +80,18 @@ function panVertical(frame: HTMLElement, delta: number): number {
   const to = Math.min(limit, Math.max(0, from - delta));
   if (from !== to) frame.scrollTop = to;
   return delta + (to - from);
+}
+
+/** Convert visible travel to terminal pixels after panning the live picture. */
+function terminalScrollPixels(
+  distance: number,
+  zoom: ZoomGesture | null,
+  scrollbackOpen: boolean,
+  programScroll: boolean,
+): number {
+  if (!zoom) return distance;
+  const pansFrame = !scrollbackOpen && (zoom.scale > 1 || !programScroll);
+  return (pansFrame ? panVertical(zoom.frame, distance) : distance) / zoom.scale;
 }
 
 const nextFrame = Effect.async<number>((resume) => {
@@ -153,6 +165,7 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
   const lastTouchRef = useRef<TouchPoint | null>(null);
   const remainderRef = useRef(0);
   const momentumFiberRef = useRef<Fiber.RuntimeFiber<void, never> | null>(null);
+  const openedHistoryRef = useRef(false);
   const startRef = useRef<TouchPoint | null>(null);
   const intentRef = useRef<TouchIntent>('undecided');
   const lastTapRef = useRef<TouchPoint | null>(null);
@@ -187,6 +200,11 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
     [cancelMomentum, cancelHold],
   );
 
+  // A command or a return to the live edge ends the scroll view's flick.
+  useLayoutEffect(() => {
+    if (!scrollbackOpen) cancelMomentum();
+  }, [cancelMomentum, scrollbackOpen]);
+
   const pixelToCell = useCallback(
     (p: { x: number; y: number }) =>
       clientToCell(
@@ -202,14 +220,14 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
   // Positive deltaPixels = finger moved down = scroll up (natural scrolling).
   const processPixelDelta = useCallback(
     (distance: number, zoom: ZoomGesture | null) => {
-      const remaining = zoom && !scrollbackOpen ? panVertical(zoom.frame, distance) : distance;
-      if (remaining === 0) return;
-      const deltaPixels = remaining / (zoom?.scale ?? 1);
+      const programScroll = alternateOn || mouseAnyFlag;
+      const deltaPixels = terminalScrollPixels(distance, zoom, scrollbackOpen, programScroll);
+      if (deltaPixels === 0) return;
       if (scrollbackOpen) {
         const { rows, remainder } = takeWholeRows(-deltaPixels, charHeight, remainderRef.current);
         remainderRef.current = remainder;
         if (scrollRef.current) scrollByRows(scrollRef.current, rows, charHeight);
-      } else if (alternateOn || mouseAnyFlag) {
+      } else if (programScroll) {
         const { rows: lines, remainder } = takeWholeRows(
           -deltaPixels,
           charHeight,
@@ -225,7 +243,7 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
           alternateOn,
           mouseAnyFlag,
         });
-      } else if (historySize > 0 && deltaPixels > 0) {
+      } else if (historySize > 0 && deltaPixels > 0 && !openedHistoryRef.current) {
         // Opens the scroll view, as a wheel-up does: until then the container
         // is pinned to the bottom.
         const { rows: lines, remainder } = takeWholeRows(
@@ -235,6 +253,7 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
         );
         remainderRef.current = remainder;
         if (lines === 0) return;
+        openedHistoryRef.current = true;
         send({ type: 'ENTER_SCROLL_MODE', paneId, scrollLines: lines });
       }
     },
@@ -295,6 +314,7 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
       gestureRef.current = true;
       intentRef.current = 'undecided';
       remainderRef.current = 0;
+      openedHistoryRef.current = false;
 
       const touch = e.touches[0];
       const start = point(touch, e.timeStamp);
@@ -302,12 +322,12 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
       lastTouchRef.current = start;
       velocitySamplesRef.current = [{ t: e.timeStamp, y: touch.clientY }];
       slideSamplesRef.current = [start];
-      zoomGestureRef.current = phoneZoomed ? readZoomGesture(e.target) : null;
+      zoomGestureRef.current = phoneLayout ? readZoomGesture(e.target, phoneZoomed) : null;
 
       // Pinch-zoomed, a finger is left to the browser: on iOS a first finger
       // whose touchstart was cancelled takes the whole gesture from it, so a
       // pinch back out would never zoom.
-      if (canHold && !zoomGestureRef.current) {
+      if (canHold && !phoneZoomed) {
         // Otherwise a finger resting on text is the browser's long press (its
         // own selection, or a context menu), which cancels the touch.
         e.preventDefault();
@@ -317,7 +337,7 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
         }, HOLD_MS);
       }
     },
-    [cancelMomentum, cancelHold, canHold, phoneZoomed, beginHold, letGo],
+    [cancelMomentum, cancelHold, canHold, phoneLayout, phoneZoomed, beginHold, letGo],
   );
 
   const handleTouchMove = useCallback(
@@ -333,9 +353,12 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
       const zoom = zoomGestureRef.current;
 
       if (intentRef.current === 'undecided') {
-        const intent = decideIntent(start, now, canSwipe || zoom !== null);
+        const sideways = zoom !== null && zoom.scale > 1;
+        const intent = decideIntent(start, now, canSwipe || sideways);
         const isHorizontalPan =
-          zoom && intent === 'swipe' && (!canSwipe || !slidesPastEdge(zoom.edges, now.x - start.x));
+          sideways &&
+          intent === 'swipe' &&
+          (!canSwipe || !slidesPastEdge(zoom.edges, now.x - start.x));
         intentRef.current = isHorizontalPan ? 'pan' : intent;
         if (intentRef.current !== 'undecided') cancelHold();
       }

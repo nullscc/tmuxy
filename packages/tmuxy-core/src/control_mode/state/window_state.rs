@@ -234,6 +234,13 @@ impl StateAggregator {
         self.windows.keys().cloned().collect()
     }
 
+    #[cfg(feature = "native")]
+    pub(in crate::control_mode) fn has_viewport_tab(&self, id: &WindowId) -> bool {
+        self.windows
+            .get(id)
+            .is_some_and(|w| w.listed && matches!(w.window_type, None | Some(WindowType::Tab)))
+    }
+
     /// Windows split by how the client-size pass sizes them: `(viewport,
     /// sidebars, floats)`. A tab takes the whole viewport; each sidebar takes
     /// its own column, so it comes with that width; a float takes the grid

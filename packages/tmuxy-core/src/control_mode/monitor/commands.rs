@@ -57,6 +57,21 @@ impl<C: ControlLink> TmuxMonitor<C> {
                 let actions = self.core.set_viewport(cols, rows, fixed, Instant::now());
                 self.dispatch(emitter, rs, actions).await
             }
+            Some(MonitorCommand::SetViewportOwner {
+                client,
+                window,
+                size,
+                reply,
+            }) => {
+                let actions =
+                    self.core
+                        .set_mobile_viewport(client, window, size, reply, Instant::now());
+                self.dispatch(emitter, rs, actions).await
+            }
+            Some(MonitorCommand::ReleaseMobileViewports { client }) => {
+                let actions = self.core.release_mobile_viewports(Some(client));
+                self.dispatch(emitter, rs, actions).await
+            }
             Some(MonitorCommand::RunCommand { command }) => {
                 self.send_user_command(emitter, rs, &command, None).await
             }

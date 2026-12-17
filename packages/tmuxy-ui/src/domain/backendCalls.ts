@@ -9,7 +9,7 @@
  */
 
 import { Schema } from 'effect';
-import { PaneId } from './ids';
+import { PaneId, WindowId } from './ids';
 import { UiLayoutEdit } from './ui/layout';
 import { PreviewDocument, PreviewResource } from './preview';
 import { GitRepository, OwnTmuxOffer, RestorableSession, ServerList } from './servers';
@@ -62,6 +62,10 @@ export const BACKEND_COMMANDS = {
   /** The session's state at the client's viewport, which it reports here too. */
   get_initial_state: command(Viewport, ServerState),
   set_client_size: command(Viewport, Done),
+  set_viewport_owner: command(
+    Schema.Struct({ windowId: WindowId, size: Schema.NullOr(Viewport) }),
+    Done,
+  ),
   run_tmux_command: command(Schema.Struct({ command: Schema.String }), Done),
   query_tmux: command(Schema.Struct({ command: Schema.String }), Schema.String),
   get_scrollback_cells: command(

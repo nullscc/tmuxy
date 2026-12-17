@@ -18,6 +18,7 @@
 //! ```
 
 mod attach;
+mod mobile_viewport;
 mod reads;
 mod replies;
 pub(crate) mod run_shell;
@@ -328,11 +329,19 @@ impl<W> MonitorCore<W> {
     ) -> Vec<Action<W>> {
         self.client_size = Some((cols, rows));
         self.fixed_client_size = fixed;
+        #[cfg(feature = "native")]
+        let releases = if fixed {
+            self.release_mobile_viewports(None)
+        } else {
+            Vec::new()
+        };
+        #[cfg(not(feature = "native"))]
+        let releases = std::iter::empty::<Action<W>>();
         if self.aggregator.window_ids().is_empty() {
             if self.native_sizes.is_some() {
                 // The first window list names the target; the client list
                 // tells us whether a native terminal is already viewing it.
-                return Vec::new();
+                return releases.into_iter().collect();
             }
             // Before the window list arrives, the current window is sized so
             // the visible pane is right at once, unless it was just asked for
@@ -344,7 +353,7 @@ impl<W> MonitorCore<W> {
             self.current_window_size = Some((cols, rows));
             return vec![Action::Send(vec![format!("resizew -x {cols} -y {rows}")])];
         }
-        self.size_windows(now).into_iter().collect()
+        releases.into_iter().chain(self.size_windows(now)).collect()
     }
 
     /// What the host's link has read so far (`LinkReads`).

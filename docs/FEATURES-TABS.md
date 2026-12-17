@@ -36,6 +36,7 @@ Part of the capability catalog; [FEATURES.md](FEATURES.md) says how to read a ro
 | S10 | Reconnect after a dropped connection | the overlay | — | — | — | no: the client's own connection | — | `tests/4-session-connectivity.test.js` |
 | S11 | The activity inbox: every pane that needs you, across sessions, and the jump to the most urgent | — | `view-activity` `view-activity-most-urgent` | — | — | — | — | `tests/4-session-connectivity-activity.test.js` |
 | S12 | The inbox's counts on the status line: a warning triangle counts the panes that need you, a circled x the panes that failed; one goes to its pane, more open the inbox | the status line's counts | — | — | — | no: status line display | — | `tests/4-session-connectivity-activity.test.js` |
+| S13 | Reclaim a shared window's desktop dimensions from the phone without detaching | — | — | `prefix F8` | — | no: native client action | — | `packages/tmuxy-core/tests/native_client_size.rs › mobile_and_native_reclaim_the_shared_window_without_detaching` |
 
 ## Copy mode and scrollback
 

@@ -5,7 +5,7 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::PaneId;
+use crate::{PaneId, WindowId};
 
 #[derive(Debug, Deserialize)]
 #[cfg_attr(test, derive(serde::Serialize))]
@@ -22,6 +22,11 @@ pub enum ClientCommand {
     SetClientSize {
         cols: u32,
         rows: u32,
+    },
+    SetViewportOwner {
+        #[serde(rename = "windowId")]
+        window_id: WindowId,
+        size: Option<ViewportSize>,
     },
     RunTmuxCommand {
         command: String,
@@ -207,6 +212,13 @@ pub enum ClientCommand {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         first: bool,
     },
+}
+
+#[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(serde::Serialize))]
+pub struct ViewportSize {
+    pub cols: u32,
+    pub rows: u32,
 }
 
 fn default_scrollback_start() -> i64 {

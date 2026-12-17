@@ -35,7 +35,7 @@ async fn connecting_enforces_the_settings_the_layout_depends_on() {
     common::tmux(&["new-session", "-d", "-s", "app", "sleep", "60"]).unwrap();
 
     // A session configured exactly the wrong way round, the way a user's
-    // tmux.conf leaves it. Every one of these must be overridden on connect.
+    // tmux.conf leaves it. The rendering options are enforced on connect.
     // tmux 3.2 has no `allow-passthrough` (it passes the sequences through
     // unconditionally), so there is nothing to turn off or read back there.
     let version = common::tmux(&["-V"]).unwrap();
@@ -49,7 +49,16 @@ async fn connecting_enforces_the_settings_the_layout_depends_on() {
     for key in &switches {
         common::tmux(&["set-option", "-t", "app", key, "off"]).unwrap();
     }
-    common::tmux(&["set-window-option", "-t", "app", "aggressive-resize", "on"]).unwrap();
+    // Native sizing policy, unlike the rendering options, remains the
+    // operator's: tmuxy respects which clients tmux considers viewers.
+    common::tmux(&[
+        "set-window-option",
+        "-t",
+        "=app:",
+        "aggressive-resize",
+        "on",
+    ])
+    .unwrap();
     // A second window, not the current one at attach: window options set
     // without a target reach only the current window, so these are set on
     // each window by id.
@@ -109,13 +118,13 @@ async fn connecting_enforces_the_settings_the_layout_depends_on() {
     }
 
     let aggressive = monitor
-        .ask("show-window-options -t app -v aggressive-resize")
+        .ask("show-window-options -t '=app:' -v aggressive-resize")
         .await;
     assert_eq!(aggressive.error, None);
     assert_eq!(
         aggressive.output.trim(),
-        "off",
-        "tmuxy manages sizing itself"
+        "on",
+        "the native attach preserves the operator's aggressive-resize policy"
     );
 
     assert_eq!(

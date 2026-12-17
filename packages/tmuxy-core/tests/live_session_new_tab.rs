@@ -45,7 +45,7 @@ async fn a_new_tab_opens_in_the_clients_session_after_a_rename_and_a_switch() {
     };
     // What the `+` button sends, by the router path every client mutation
     // takes.
-    let new_tab = || tmuxy_core::host::run_with_output(&monitor.tx, "new-window", None);
+    let new_tab = || tmuxy_core::host::run_with_output(&monitor.tx, "new-window");
 
     // A name nothing else starts with: tmux would take a stale `ren` as a
     // prefix of `ren2` and hide the bug.
@@ -58,7 +58,7 @@ async fn a_new_tab_opens_in_the_clients_session_after_a_rename_and_a_switch() {
     .await;
 
     // The session menu's switch, the way the desktop sends it.
-    tmuxy_core::host::run_with_output(&monitor.tx, "switch-client -t '=away'", None)
+    tmuxy_core::host::run_with_output(&monitor.tx, "switch-client -t '=away'")
         .await
         .expect("the switch runs");
     common::wait_until("the client on away", Duration::from_secs(10), || {

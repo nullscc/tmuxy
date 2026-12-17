@@ -504,6 +504,9 @@
   "set_transparency": [
     null
   ],
+  "set_viewport_owner": [
+    null
+  ],
   "stage_preview": [
     null
   ],

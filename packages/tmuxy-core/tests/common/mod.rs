@@ -72,6 +72,7 @@ impl ScratchServer {
 pub struct Recorder {
     pub updates: Mutex<Vec<StateUpdate>>,
     pub errors: Mutex<Vec<String>>,
+    pub messages: Mutex<Vec<String>>,
 }
 
 impl LogSink for Recorder {}
@@ -82,6 +83,9 @@ impl StateEmitter for Recorder {
     }
     fn emit_error(&self, error: String) {
         self.errors.lock().unwrap().push(error);
+    }
+    fn show_message(&self, text: String) {
+        self.messages.lock().unwrap().push(text);
     }
 }
 

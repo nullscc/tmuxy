@@ -28,6 +28,7 @@ import {
 import { LIST_ACTIVITY_COMMAND, parseActivity, type ActivityTarget } from '../../domain/activity';
 import { openPaneUrl, trackUserActivation } from '../../infra/paneUrls';
 import { isReadEvent, runRead, type ReadEvent } from './reads';
+import { callViewportOwner, type ViewportOwnerCall } from './viewportOwnerCall';
 
 export type TmuxActorEvent =
   /**
@@ -41,6 +42,7 @@ export type TmuxActorEvent =
   | { type: 'FETCH_INITIAL_STATE'; cols: number; rows: number }
   /** The grid this client shows, for the backend to size the session to. */
   | { type: 'SET_CLIENT_SIZE'; cols: number; rows: number }
+  | ViewportOwnerCall
   | { type: 'FETCH_SCROLLBACK_CELLS'; paneId: PaneId; start: number; end: number }
   | PromptEvent
   /** Read every pane's state on the server; `go` rides along to the answer. */
@@ -251,6 +253,9 @@ export function createTmuxActor(runtime: AppRuntime) {
               parent.send({ type: 'CLIENT_SIZE_UNREPORTED', cols: event.cols, rows: event.rows }),
           },
         );
+      } else if (event.type === 'SET_VIEWPORT_OWNER') {
+        logCommand(`set_viewport_owner ${event.windowId}`);
+        callViewportOwner(runtime, event, (answer) => parent.send(answer), logError);
       } else if (event.type === 'TAKE_OWN_TMUX_OFFER') {
         logCommand(`connect_server ${event.serverId}`);
         run(

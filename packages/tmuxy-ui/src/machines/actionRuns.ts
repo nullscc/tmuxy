@@ -128,6 +128,8 @@ const RUNS: Record<Exclude<CoreActionId, OpActionId>, RunBuilder> = {
   'core.font.bigger': send({ type: 'INCREASE_FONT_SIZE' }),
   'core.font.smaller': send({ type: 'DECREASE_FONT_SIZE' }),
   'core.font.reset': send({ type: 'RESET_FONT_SIZE' }),
+  'core.phone.viewport.claim': send({ type: 'PHONE_SET_VIEWPORT_OWNER', claim: true }),
+  'core.phone.viewport.release': send({ type: 'PHONE_SET_VIEWPORT_OWNER', claim: false }),
   'core.cursor-blink.toggle': send({ type: 'TOGGLE_CURSOR_BLINK' }),
   'core.send-ask.toggle': send({ type: 'TOGGLE_SEND_ASK' }),
   'core.notify.toggle': send({ type: 'TOGGLE_PUSH' }),

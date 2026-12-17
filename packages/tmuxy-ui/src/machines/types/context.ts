@@ -157,6 +157,10 @@ export interface AppMachineContext {
   phoneZoom: number;
   /** Where the last double tap zoomed in (client px; null for the middle, or none). */
   phoneZoomAt: { x: number | null; y: number | null } | null;
+  /** The readable width last requested by this phone and accepted for this window. */
+  phoneViewport: { windowId: WindowId; cols: number; resetZoomOnReturn: boolean } | null;
+  /** Correlates an explicit size request with its answer, even across stream changes. */
+  phoneViewportPending: symbol | null;
   /** Upright, the terminal and the keys folded away under a dragged-up bar. Kept per device. */
   phoneCollapsed: boolean;
   /** What the phone shows under the keys: the menu, the tree, or the pinned terminal (the dock). */

@@ -22,6 +22,8 @@ use crate::CommandError;
 
 mod wire;
 pub use wire::ClientCommand;
+#[cfg(test)]
+pub(crate) use wire::ViewportSize;
 
 /// Whether a link a pane printed may be handed to the browser: one of
 /// [`OPENABLE_URL_SCHEMES`], with no control, whitespace or
@@ -63,13 +65,19 @@ pub async fn handle(cmd: ClientCommand, ctx: &impl HostCtx) -> Result<Value, Com
             }
             Ok(Value::Null)
         }
+        ClientCommand::SetViewportOwner { window_id, size } => {
+            let client = ctx.client().ok_or_else(|| not_here("mobile sizing"))?;
+            runtime
+                .set_viewport_owner(client, window_id, size.map(|size| (size.cols, size.rows)))
+                .await?;
+            Ok(Value::Null)
+        }
         ClientCommand::RunTmuxCommand { command } => {
             if let Some(client) = ctx.client() {
                 runtime.note_activity(client).await;
             }
             let tx = runtime.channel().await?;
-            requests::run_client_command(&tx, &command, runtime.size(), || runtime.push_config())
-                .await?;
+            requests::run_client_command(&tx, &command, || runtime.push_config()).await?;
             tracing::trace!(
                 command = %crate::trace::redact_command(&command),
                 "client sent command via control mode"

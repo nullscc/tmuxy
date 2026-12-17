@@ -7,11 +7,10 @@
  * height that fits its 25 rows over the keys' one row, the tree on its left
  * and the side pane on its right.
  *
- * The pty is never sized to the phone. The client asks for the classic 80 × 24
- * window and shrinks the cell until 80 columns span the screen, a few pixels
- * of padding each side, keeping the terminal's row ratio so a pinch zoom
- * reads true. The status line under it and the rest of the chrome keep their
- * own size.
+ * The overview asks for the classic 80 × 24 window and shrinks the cell until
+ * 80 columns span the screen, a few pixels of padding each side. A phone can
+ * explicitly take over a window's size with fewer, larger columns. Both modes
+ * keep the terminal's row ratio and the status line and chrome's own size.
  *
  * What a finger does on the terminal is components/terminal/usePaneTouch.ts;
  * the key row, the zoom, the bar and the bottom view are App.tsx and the
@@ -19,6 +18,8 @@
  */
 
 import { CHAR_HEIGHT, PHONE_CONTAINER_PADDING } from '../../constants/layout';
+import { wholeCells } from '../../domain/cellGeometry';
+import type { GridCell } from '../../domain/gridFit';
 import { DEFAULT_FONT_SIZE } from '../fontSizeManager';
 
 export const PHONE_QUERY = '(pointer: coarse), (max-width: 600px)';
@@ -46,6 +47,32 @@ export const PHONE_ROWS = 24;
 
 /** Row height over font size: 24px rows at the 15px terminal size. */
 const ROW_RATIO = CHAR_HEIGHT / DEFAULT_FONT_SIZE;
+const READABLE_FONT_PX = 14;
+// The server's minimum usable viewport (client_size.rs).
+const MIN_PHONE_VIEWPORT_COLS = 16;
+
+/**
+ * A larger cell against the same unzoomed width that the nominal phone
+ * layout measured. Its rows may be taller than the space below the tabs.
+ */
+export function readablePhoneGrid(measured: GridCell) {
+  const base = measured.gridFontSize;
+  if (base === null || base <= 0 || measured.charWidth <= measured.cellGap) return null;
+  const gridFontSize = Math.max(base, READABLE_FONT_PX);
+  const charWidth = ((measured.charWidth - measured.cellGap) / base) * gridFontSize;
+  const width = PHONE_COLS * measured.charWidth;
+  const cols = Math.max(
+    MIN_PHONE_VIEWPORT_COLS,
+    Math.min(PHONE_COLS, wholeCells(width, charWidth)),
+  );
+  const cell: GridCell = {
+    charWidth,
+    charHeight: Math.round(gridFontSize * ROW_RATIO),
+    cellGap: 0,
+    gridFontSize,
+  };
+  return { cell, width, size: { cols, rows: PHONE_ROWS } };
+}
 
 export interface PhoneCell {
   /** Cell width in CSS px: the 80th part of the width, exactly. */

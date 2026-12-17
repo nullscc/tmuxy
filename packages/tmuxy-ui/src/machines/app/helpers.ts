@@ -16,7 +16,7 @@ import {
 } from '../../domain/gridFit';
 import { gridExtent } from '../../domain/paneGeometry';
 import { wholeCells } from '../../domain/cellGeometry';
-import { PHONE_COLS, PHONE_ROWS } from '../../infra/dom/phoneLayout';
+import { PHONE_COLS, PHONE_ROWS, readablePhoneGrid } from '../../infra/dom/phoneLayout';
 
 /**
  * Hand the keyboard to `owner`. Exactly one surface holds it, so taking it is
@@ -48,6 +48,7 @@ export function fittedGridCell(
     | 'measuredCell'
     | 'sizePolicy'
     | 'phoneLayout'
+    | 'phoneViewport'
     | 'panes'
     | 'activeWindowId'
     | 'totalWidth'
@@ -63,15 +64,19 @@ export function fittedGridCell(
   });
   if (context.phoneLayout) {
     const measured = context.measuredCell;
+    const readable = phoneShowsReadableGrid(context, actualGrid.cols)
+      ? readablePhoneGrid(measured)
+      : null;
+    const cell = readable?.cell ?? measured;
     return fitGridCell({
-      measured,
+      measured: cell,
       policy: DEFAULT_SIZE_POLICY,
       grid: actualGrid,
       container: {
-        width: PHONE_COLS * measured.charWidth,
-        height: PHONE_ROWS * measured.charHeight,
+        width: readable?.width ?? PHONE_COLS * measured.charWidth,
+        height: (readable ? actualGrid.rows : PHONE_ROWS) * cell.charHeight,
       },
-      fontPx: measured.gridFontSize ?? context.baseFontSize,
+      fontPx: cell.gridFontSize ?? context.baseFontSize,
     });
   }
   return fitGridCell({
@@ -81,6 +86,24 @@ export function fittedGridCell(
     container: { width: context.containerWidth, height: context.containerHeight },
     fontPx: context.baseFontSize,
   });
+}
+
+/**
+ * Follow the confirmed window geometry. If the desktop takes the window
+ * wider, the phone returns to the overview instead of stretching its grid.
+ */
+export function phoneShowsReadableGrid(
+  context: Pick<Ctx, 'phoneLayout' | 'phoneViewport' | 'activeWindowId'>,
+  actualCols: number,
+): boolean {
+  const width = context.phoneViewport;
+  return (
+    context.phoneLayout &&
+    width !== null &&
+    width.windowId === context.activeWindowId &&
+    actualCols > 0 &&
+    actualCols <= width.cols
+  );
 }
 
 export const STATUS_MESSAGE_DURATION = 5000;

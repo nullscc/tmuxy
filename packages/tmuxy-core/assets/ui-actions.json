@@ -375,6 +375,18 @@
       "menu": "view-font-reset"
     },
     {
+      "id": "core.phone.viewport.claim",
+      "title": "Use phone width",
+      "scope": "none",
+      "menu": "phone-use-phone-width"
+    },
+    {
+      "id": "core.phone.viewport.release",
+      "title": "Use desktop width",
+      "scope": "none",
+      "menu": "phone-use-desktop-width"
+    },
+    {
       "id": "core.cursor-blink.toggle",
       "title": "Blinking Cursor",
       "scope": "none",

@@ -15,12 +15,19 @@
  */
 
 import { PHONE_DOCK_VIEW } from '../../../domain/ui/phoneAreas';
-import { assign } from 'xstate';
-import { act } from '../actionTypes';
+import { assign, sendTo } from 'xstate';
+import { act, type EnqueueAction } from '../actionTypes';
 import { selectRightSidebarPane } from '../../selectors/panesAndSidebars';
 import { releaseKeyboard } from '../helpers';
-import { toggleZoom } from '../../../domain/phoneSplit';
+import { DEFAULT_SPLIT, toggleZoom } from '../../../domain/phoneSplit';
 import { savePhoneSplitPref } from '../../../infra/prefs';
+import { readablePhoneGrid } from '../../../infra/dom/phoneLayout';
+
+/** A real width takes the place of the transform used by the overview. */
+function resetPhoneScale(enqueue: EnqueueAction): void {
+  savePhoneSplitPref(DEFAULT_SPLIT);
+  enqueue(assign({ phoneZoom: 1, phoneCollapsed: false, phoneZoomAt: null }));
+}
 
 export const phoneActions = {
   phone_toggleZoom: act(({ context, event, enqueue }) => {
@@ -41,6 +48,72 @@ export const phoneActions = {
     const split = { zoom: Math.max(1, event.zoom), collapsed: event.collapsed };
     savePhoneSplitPref(split);
     enqueue(assign({ phoneZoom: split.zoom, phoneCollapsed: split.collapsed, phoneZoomAt: null }));
+  }),
+
+  phone_setViewportOwner: act(({ context, event, enqueue }) => {
+    if (
+      event.type !== 'PHONE_SET_VIEWPORT_OWNER' ||
+      !context.connected ||
+      !context.phoneLayout ||
+      context.phoneViewportPending !== null ||
+      !context.activeWindowId
+    ) {
+      return;
+    }
+    const size = event.claim ? readablePhoneGrid(context.measuredCell)?.size : null;
+    if (size === undefined) return;
+    const requestId = Symbol();
+    enqueue(assign({ phoneViewportPending: requestId }));
+    enqueue(
+      sendTo('tmux', {
+        type: 'SET_VIEWPORT_OWNER' as const,
+        requestId,
+        windowId: context.activeWindowId,
+        size,
+      }),
+    );
+  }),
+
+  phone_viewportOwnerAnswered: act(({ context, event, enqueue }) => {
+    if (
+      event.type !== 'PHONE_VIEWPORT_OWNER_ANSWERED' ||
+      context.phoneViewportPending !== event.requestId
+    ) {
+      return;
+    }
+    enqueue(assign({ phoneViewportPending: null }));
+    const active = event.windowId === context.activeWindowId;
+    if (event.error !== undefined) {
+      if (active) enqueue.raise({ type: 'NOTIFY', text: event.error });
+      return;
+    }
+    const previous = context.phoneViewport;
+    const phoneViewport =
+      event.cols !== null
+        ? { windowId: event.windowId, cols: event.cols, resetZoomOnReturn: !active }
+        : previous?.windowId === event.windowId
+          ? null
+          : previous;
+    if (active) resetPhoneScale(enqueue);
+    if (phoneViewport === previous) return;
+    enqueue(assign({ phoneViewport }));
+    // A different window's successful claim also gives this stream's prior one back.
+    if (active || previous?.windowId === context.activeWindowId) {
+      enqueue.raise({ type: 'REFIT_GRID' });
+    }
+  }),
+
+  phone_applyViewportScale: act(({ context, enqueue }) => {
+    const width = context.phoneViewport;
+    if (!width?.resetZoomOnReturn || width.windowId !== context.activeWindowId) return;
+    enqueue(assign({ phoneViewport: { ...width, resetZoomOnReturn: false } }));
+    resetPhoneScale(enqueue);
+  }),
+
+  phone_resetViewport: act(({ context, enqueue }) => {
+    if (context.phoneViewport === null && context.phoneViewportPending === null) return;
+    enqueue(assign({ phoneViewport: null, phoneViewportPending: null }));
+    enqueue.raise({ type: 'REFIT_GRID' });
   }),
 
   phone_setBottomView: act(({ context, event, enqueue }) => {

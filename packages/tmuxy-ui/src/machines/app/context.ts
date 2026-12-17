@@ -116,6 +116,8 @@ export const FIELD_OWNERS = {
 
   phoneZoom: 'phone',
   phoneZoomAt: 'phone',
+  phoneViewport: 'phone',
+  phoneViewportPending: 'phone',
   phoneCollapsed: 'phone',
   phoneBottomView: 'phone',
   phoneDockView: 'phone',
@@ -236,6 +238,8 @@ export function createInitialContext(): AppMachineContext {
     renamingTab: null,
     phoneZoom: split.zoom,
     phoneZoomAt: null,
+    phoneViewport: null,
+    phoneViewportPending: null,
     phoneCollapsed: split.collapsed,
     phoneBottomView: PHONE_TREE_VIEW,
     phoneDockView: null,

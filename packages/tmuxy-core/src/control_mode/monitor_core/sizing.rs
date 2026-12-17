@@ -2,26 +2,26 @@
 //! viewport when nobody is watching it in a native terminal. Docked sidebars
 //! and floats keep their own geometry.
 
-use super::viewport_lease::ViewportLeases;
+mod native;
+#[cfg(all(test, feature = "native"))]
+mod tests;
+
+use super::mobile_viewport::{mobile_matches, relinquish_if, MobileViewport, MOBILE_GRID};
+use super::viewport_lease::{ViewportLeases, ViewportResize};
 use super::*;
 use tracing::warn;
-
-/// A native terminal's SIGWINCH does not produce a window-layout event while
-/// tmuxy's window-size is manual. Query through the active link, with at most
-/// one such query outstanding so a slow tmux does not accumulate work.
-const NATIVE_SIZE_INTERVAL: Duration = Duration::from_secs(1);
-// `W` runs in each list-clients row's session, so windows linked across
-// sessions have the same ID here. Match tmux's aggressive-resize rule:
-// those windows use only terminals with that window currently selected.
-const NATIVE_SIZES_COMMAND: &str = concat!(
-    "list-clients -f '#{?client_control_mode,0,1}' -F '",
-    "#{W:#{?#{||:#{window_active},#{==:#{aggressive-resize},0}},#{window_id} ,}}",
-    "|#{client_width}|#{client_height}|#{client_flags}'",
-);
 
 pub(super) struct NativeSizes {
     pub(super) next_poll: Option<Instant>,
     pub(super) leases: ViewportLeases,
+    pub(super) mobile: HashMap<WindowId, MobileViewport>,
+    #[cfg(feature = "native")]
+    pub(super) incipient_mobile: HashMap<String, (WindowId, MobileViewport)>,
+    /// Claims known at the point the in-band sample was sent. An old
+    /// sample must not revoke a claim queued after it.
+    sampled_mobile: HashMap<WindowId, String>,
+    mobile_windows: HashSet<WindowId>,
+    mobile_cleanup: Vec<String>,
     /// `None` until the first reply: until then a browser must not resize an
     /// existing window based on an assumption that nobody else is watching.
     windows: Option<HashSet<WindowId>>,
@@ -31,33 +31,7 @@ struct WindowSize {
     id: WindowId,
     size: (u32, u32),
     viewport: bool,
-}
-
-fn native_windows(listing: &str) -> HashSet<WindowId> {
-    let mut windows = HashSet::new();
-    for line in listing.lines() {
-        let [linked, cols, rows, flags] = line.split('|').collect::<Vec<_>>()[..] else {
-            continue;
-        };
-        if flags
-            .split(',')
-            .any(|flag| matches!(flag, "control-mode" | "ignore-size" | "suspended"))
-        {
-            continue;
-        }
-        let (Ok(cols), Ok(rows)) = (cols.parse::<u32>(), rows.parse::<u32>()) else {
-            continue;
-        };
-        if cols == 0 || rows == 0 {
-            continue;
-        }
-        windows.extend(
-            linked
-                .split_whitespace()
-                .filter_map(|id| id.parse::<WindowId>().ok()),
-        );
-    }
-    windows
+    mobile: Option<String>,
 }
 
 /// `resizew` sets `window-size manual` with the new dimensions.
@@ -111,104 +85,201 @@ pub(super) fn float_size(
 }
 
 impl<W> MonitorCore<W> {
-    #[cfg(feature = "native")]
-    pub(crate) fn watch_native_sizes(&mut self, now: Instant) {
-        self.aggregator.manual_window_setup = false;
-        self.native_sizes = Some(NativeSizes {
-            next_poll: Some(now),
-            leases: ViewportLeases::new(),
-            windows: None,
-        });
-    }
-
-    pub(super) fn poll_native_sizes(&mut self, now: Instant) -> Option<Vec<String>> {
-        let native = self.native_sizes.as_mut()?;
-        if now < native.next_poll? {
-            return None;
-        }
-        native.next_poll = None;
-        let id = self.fresh_reply_id();
-        self.wait_for_reply(id, Waiter::NativeSizes, now);
+    /// An explicit loan is local to one tab; a foreign loan pins the same
+    /// window through linked sessions. Otherwise native clients take priority
+    /// over a passive browser report according to the ordinary policy.
+    fn viewport_requests(
+        &mut self,
+        windows: Vec<WindowId>,
+        commands: &mut Vec<String>,
+    ) -> Option<Vec<WindowSize>> {
+        let Some(native) = &mut self.native_sizes else {
+            return Some(
+                windows
+                    .into_iter()
+                    .filter_map(|id| {
+                        self.client_size.map(|size| WindowSize {
+                            id,
+                            size,
+                            viewport: true,
+                            mobile: None,
+                        })
+                    })
+                    .collect(),
+            );
+        };
+        let watching = native.windows.as_ref()?;
+        commands.append(&mut native.mobile_cleanup);
         Some(
-            self.aggregator
-                .markers()
-                .reply_wrapped_lines(id, NATIVE_SIZES_COMMAND),
+            windows
+                .into_iter()
+                .filter_map(|id| {
+                    if let Some(own) = native.mobile.get(&id) {
+                        // After the real grid accepts the phone size, only a
+                        // new explicit claim may move it again. A later stable
+                        // mismatch is work the operator chose in native tmux.
+                        if own.achieved {
+                            return None;
+                        }
+                        return Some(WindowSize {
+                            id,
+                            size: own.size,
+                            viewport: true,
+                            mobile: Some(own.nonce.clone()),
+                        });
+                    }
+                    if native.mobile_windows.contains(&id) {
+                        return None;
+                    }
+                    if !self.fixed_client_size && watching.contains(&id) {
+                        commands.extend(native.leases.return_to_native(&id));
+                        return None;
+                    }
+                    self.client_size.map(|size| WindowSize {
+                        id,
+                        size,
+                        viewport: true,
+                        mobile: None,
+                    })
+                })
+                .collect(),
         )
     }
 
-    pub(super) fn native_sizes_reply(&mut self, output: Option<&str>, now: Instant) {
-        if let Some(native) = self.native_sizes.as_mut() {
-            if let Some(output) = output {
-                let windows = native_windows(output);
-                native.leases.retain_native_windows(&windows);
-                native.windows = Some(windows);
+    fn requested_sizes(&mut self, commands: &mut Vec<String>) -> Option<Vec<WindowSize>> {
+        let (viewport, sidebars, floats) = self.aggregator.window_ids_by_sizing();
+        let mut desired = self.viewport_requests(viewport, commands)?;
+        if let Some((cols, rows)) = self.client_size {
+            // A dock has its own column width and may have fewer rows than
+            // the main grid. A float is bounded by the viewport.
+            desired.extend(
+                sidebars
+                    .into_iter()
+                    .map(|(id, own_cols, own_rows)| WindowSize {
+                        id,
+                        size: (own_cols, own_rows.unwrap_or(rows).max(1)),
+                        viewport: false,
+                        mobile: None,
+                    }),
+            );
+            desired.extend(
+                floats
+                    .into_iter()
+                    .map(|(id, own_cols, own_rows)| WindowSize {
+                        id,
+                        size: float_size((own_cols, own_rows), (cols, rows)),
+                        viewport: false,
+                        mobile: None,
+                    }),
+            );
+        }
+        Some(desired)
+    }
+
+    fn finish_unavailable_claim(
+        &mut self,
+        target: &WindowSize,
+        now: Instant,
+        commands: &mut Vec<String>,
+    ) {
+        let Some(nonce) = &target.mobile else {
+            return;
+        };
+        let id = &target.id;
+        let Some((last, tries, _)) = self.resize_attempts.get(id).copied() else {
+            return;
+        };
+        if last != target.size || tries < MAX_RESIZE_ATTEMPTS || self.mobile_proof_pending(id) {
+            return;
+        }
+        let (cols, rows) = target.size;
+        let still_wrong = format!(
+            "#{{&&:{},#{{!=:#{{{MOBILE_GRID}}},{cols}x{rows}}}}}",
+            mobile_matches(nonce),
+        );
+        self.reject_mobile_claim(
+            id,
+            &still_wrong,
+            now,
+            commands,
+            "The pane layout cannot fit the requested phone width; sizing was restored.",
+        );
+    }
+
+    fn reject_mobile_claim(
+        &mut self,
+        id: &WindowId,
+        matches: &str,
+        now: Instant,
+        commands: &mut Vec<String>,
+        notice: &str,
+    ) {
+        if !self.resize_given_up.insert(id.clone()) {
+            return;
+        }
+        let relinquish = relinquish_if(id, matches);
+        let command = format!(
+            "if-shell -F -t {id} '{matches}' {{ {relinquish} \
+              ; display-message -p '{notice}' }}"
+        );
+        let reply = self.fresh_reply_id();
+        self.wait_for_reply(reply, Waiter::ReportFailure, now);
+        commands.extend(
+            self.aggregator
+                .markers()
+                .reply_wrapped_lines(reply, &command),
+        );
+    }
+
+    fn queue_viewport_resize(
+        &mut self,
+        target: &WindowSize,
+        now: Instant,
+        commands: &mut Vec<String>,
+    ) -> bool {
+        let WindowSize {
+            id, size, mobile, ..
+        } = target;
+        match self.viewport_resize(id, *size, mobile.as_deref(), now, commands) {
+            ViewportResize::Queued => {
+                if let Some(nonce) = mobile {
+                    self.request_mobile_geometry(id, nonce, now, commands);
+                }
+                true
             }
-            native.next_poll = Some(now + NATIVE_SIZE_INTERVAL);
+            ViewportResize::AwaitingPolicy => false,
+            ViewportResize::Declined => {
+                if let Some(nonce) = &target.mobile {
+                    self.reject_mobile_claim(
+                        id, &mobile_matches(nonce), now, commands,
+                        "Phone width could not acquire this window sizing policy; the claim was released.",
+                    );
+                }
+                false
+            }
         }
     }
 
-    /// A sidebar is sized to its own column ([`sidebar_dock`]): docked beside
-    /// the pane grid, a full-width shell would wrap at the viewport's columns
-    /// while the UI draws it 40 cells wide.
-    ///
-    /// [`sidebar_dock`]: crate::constants::sidebar_dock
-    ///
-    /// A float is sized to the grid its tags name
-    /// ([`crate::constants::float_grid::size`]), never past the viewport: the UI draws it
-    /// that many cells wide and tall over the tab, so a pane left at the
-    /// viewport's size had a full-screen program draw most of itself outside
-    /// the float's box.
-    fn requested_sizes(&mut self, commands: &mut Vec<String>) -> Option<Vec<WindowSize>> {
-        let (viewport_windows, sidebar_windows, float_windows) =
-            self.aggregator.window_ids_by_sizing();
-        let native_windows = match &mut self.native_sizes {
-            Some(native) if !self.fixed_client_size => {
-                let windows = native.windows.as_ref()?;
-                commands.extend(
-                    viewport_windows
-                        .iter()
-                        .filter(|id| windows.contains(*id))
-                        .filter_map(|id| native.leases.return_to_native(id)),
-                );
-                Some(windows)
-            }
-            _ => None,
-        };
-        let Some((cols, rows)) = self.client_size else {
-            return Some(Vec::new());
-        };
-        // A sidebar runs the full height of the app body in its own column
-        // width. It keeps the viewport's rows unless the client set the rows
-        // its column holds (the dock's rows are shorter than the pane grid's
-        // — see `tmux_options::SIDEBAR_ROWS`).
-        Some(
-            viewport_windows
-                .into_iter()
-                .filter(|id| !native_windows.is_some_and(|windows| windows.contains(id)))
-                .map(|id| WindowSize {
-                    id,
-                    size: (cols, rows),
-                    viewport: true,
-                })
-                .chain(
-                    sidebar_windows
-                        .into_iter()
-                        .map(|(id, sidebar_cols, sidebar_rows)| WindowSize {
-                            id,
-                            size: (sidebar_cols, sidebar_rows.unwrap_or(rows).max(1)),
-                            viewport: false,
-                        }),
-                )
-                .chain(
-                    float_windows
-                        .into_iter()
-                        .map(|(id, float_cols, float_rows)| WindowSize {
-                            id,
-                            size: float_size((float_cols, float_rows), (cols, rows)),
-                            viewport: false,
-                        }),
-                )
-                .collect(),
+    fn mobile_proof_pending(&self, id: &WindowId) -> bool {
+        self.native_sizes
+            .as_ref()
+            .and_then(|native| native.mobile.get(id))
+            .is_some_and(|loan| loan.proof_pending)
+    }
+
+    fn wants_resize(&self, target: &WindowSize, reports: u64) -> bool {
+        let attempts = self.resize_attempts.get(&target.id).copied();
+        if target.mobile.is_some() {
+            // The proof is authoritative even when a clamped resize does not
+            // produce a layout change and hence never causes a new pane list.
+            return !self.mobile_proof_pending(&target.id)
+                && attempts.is_none_or(|(_, tries, _)| tries < MAX_RESIZE_ATTEMPTS);
+        }
+        needs_resize(
+            self.aggregator.window_extent(&target.id),
+            target.size,
+            attempts,
+            reports,
         )
     }
 
@@ -219,23 +290,27 @@ impl<W> MonitorCore<W> {
         self.resize_attempts.retain(|wid, _| live.contains(wid));
         self.resize_given_up.retain(|wid| live.contains(wid));
         let reports = self.aggregator.pane_reports;
+        for target in &desired {
+            self.finish_unavailable_claim(target, now, &mut commands);
+        }
         let sent = self.pane_lists_sent;
         let pending: Vec<&WindowSize> = desired
             .iter()
-            .filter(|WindowSize { id, size, .. }| {
-                needs_resize(
-                    self.aggregator.window_extent(id),
-                    *size,
-                    self.resize_attempts.get(id).copied(),
-                    reports,
-                )
-            })
+            .filter(|target| self.wants_resize(target, reports))
             .collect();
         if pending.is_empty() {
             // A window still the wrong size has stopped being asked: said
             // once, since silence here looks like success while the client
             // draws a grid tmux never agreed to.
-            for WindowSize { id, size, .. } in &desired {
+            for WindowSize {
+                id, size, mobile, ..
+            } in &desired
+            {
+                // The mobile proof owns retries and the terminal notice; a
+                // passive warning must not consume its one-shot cleanup.
+                if mobile.is_some() {
+                    continue;
+                }
                 let actual = self.aggregator.window_extent(id);
                 if actual == Some(*size) {
                     continue;
@@ -254,9 +329,12 @@ impl<W> MonitorCore<W> {
             return (!commands.is_empty()).then_some(Action::Send(commands));
         }
         debug!(count = pending.len(), "applying client size to windows");
-        for WindowSize { id, size, viewport } in pending {
+        for target in pending {
+            let WindowSize {
+                id, size, viewport, ..
+            } = target;
             if *viewport {
-                if !self.viewport_resize(id, *size, now, &mut commands) {
+                if !self.queue_viewport_resize(target, now, &mut commands) {
                     continue;
                 }
             } else {

@@ -1,16 +1,15 @@
 /**
  * PhoneMenu — the app menu as a phone app shows one, a submenu a page of its
- * own (`domain/menus/menuPages.ts`). Its items are the hamburger's own
- * (`appMenuSpec`, dispatched by `useAppMenuSurface`), so an item does here
- * what it does on a desktop. A choice leaves the page where it is, so its
- * check mark is seen to move. No key hints: a phone has no keys to press them
- * on.
+ * own (`domain/menus/menuPages.ts`). It shows the shared hamburger items
+ * (`appMenuSpec`, dispatched by `useAppMenuSurface`) and the phone's window
+ * width controls. A choice leaves the page where it is, so its check mark
+ * is seen to move.
  */
 
 import { memo, useState } from 'react';
 import { useAppSelector } from '../../machines/appHooks';
 import { menuPages } from '../../domain/menus/menuPages';
-import { appMenuSpec } from '../menus/specs/appMenu';
+import { phoneMenuSpec } from '../menus/specs/appMenu';
 import type { AppMenuNode } from '../menus/specs/actions';
 import { MenuIcon } from '../menus/MenuIcons';
 import { dataAttributes, type AppMenuDispatch } from '../menus/SpecMenu';
@@ -152,7 +151,7 @@ function Row({
 export const PhoneMenu = memo(function PhoneMenu() {
   const env = useMenuEnv();
   const { dispatch, options, dialogs } = useAppMenuSurface(env);
-  const spec = useAppSelector((ctx) => appMenuSpec(ctx, env, options));
+  const spec = useAppSelector((ctx) => phoneMenuSpec(ctx, env, options));
   const [path, setPath] = useState<string[]>([]);
   const [direction, setDirection] = useState<Direction | null>(null);
 

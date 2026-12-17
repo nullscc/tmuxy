@@ -123,13 +123,13 @@ fn a_running_server_adds_what_tmux_binds_by_itself() {
         "bind-key",
         "-T",
         "prefix",
-        "F8",
+        "F9",
         "display-message",
         "made at the prompt",
     ]);
-    let out = keymap(&server.home, &server.socket, &["--table", "prefix", "F8"]);
+    let out = keymap(&server.home, &server.socket, &["--table", "prefix", "F9"]);
     let made = text(&out).0;
-    let bound = row(&made, "prefix", "F8").unwrap_or_else(|| panic!("{made}"));
+    let bound = row(&made, "prefix", "F9").unwrap_or_else(|| panic!("{made}"));
     assert!(bound.contains("set while running"), "{bound}");
     let out = keymap(&server.home, &server.socket, &["--table", "prefix"]);
     let (stdout, stderr) = text(&out);

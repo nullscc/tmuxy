@@ -1,0 +1,187 @@
+/**
+ * A phone can resize a newly opened tmux tab for larger type. The shell
+ * wraps, a finger can read its earlier output, and yielding restores the overview.
+ */
+
+const { PHONE, phoneContext, swipe, waitForPhoneGrid } = require('./helpers/phone');
+const { describeE2E, waitForCondition, waitForCopyMode, waitForShellPrompt } = require('./helpers');
+const { tmuxPane } = require('./helpers/tmux-read');
+
+const LIVE = '.pane-live-screen';
+const HISTORY = '[data-testid="scrollback-terminal"]';
+
+/** The actual marker's ink box, clipped to the pane, phone terminal and screen. */
+function visibleMarker(page, { marker, scope }) {
+  return page.evaluate(
+    ({ marker, scope }) => {
+      const pane = document.querySelector('.phone-pty .pane-active .pane-scroll-container');
+      const frame = pane?.closest('.phone-pty');
+      const area = pane?.querySelector(scope);
+      if (!frame || !area) return null;
+      const clips = [pane.getBoundingClientRect(), frame.getBoundingClientRect()];
+      const left = Math.max(0, ...clips.map((r) => r.left));
+      const top = Math.max(0, ...clips.map((r) => r.top));
+      const right = Math.min(window.innerWidth, ...clips.map((r) => r.right));
+      const bottom = Math.min(window.innerHeight, ...clips.map((r) => r.bottom));
+      for (const row of area.querySelectorAll('.terminal-line')) {
+        const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+        const from = row.textContent.indexOf(marker);
+        if (from < 0) continue;
+        const to = from + marker.length;
+        const range = document.createRange();
+        let offset = 0;
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const end = offset + node.length;
+          if (from >= offset && from < end) range.setStart(node, from - offset);
+          if (to <= end) {
+            range.setEnd(node, to - offset);
+            break;
+          }
+          offset = end;
+        }
+        const r = range.getBoundingClientRect();
+        if (
+          r.width > 0 &&
+          r.height > 0 &&
+          r.left >= left - 1 &&
+          r.right <= right + 1 &&
+          r.top >= top - 1 &&
+          r.bottom <= bottom + 1 &&
+          row.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+        ) {
+          return {
+            top: r.top,
+            height: r.height,
+            rowHeight: row.getBoundingClientRect().height,
+            fontSize: parseFloat(getComputedStyle(row).fontSize),
+          };
+        }
+      }
+      return null;
+    },
+    { marker, scope },
+  );
+}
+
+function waitForMarker(page, marker, scope = LIVE) {
+  return waitForCondition(
+    page,
+    () => visibleMarker(page, { marker, scope }),
+    10000,
+    `${marker} to be fully visible in ${scope}`,
+  );
+}
+
+async function showKeyboard(page, shown) {
+  await page.locator('[data-key-row="⌨"]').tap();
+  await waitForCondition(
+    page,
+    () =>
+      page.evaluate(
+        (expected) => (document.activeElement?.tagName === 'INPUT') === expected,
+        shown,
+      ),
+    5000,
+    `the touch keyboard to be ${shown ? 'shown' : 'hidden'}`,
+  );
+}
+
+async function enterCommand(page, command) {
+  await page.keyboard.insertText(command);
+  await page.keyboard.press('Enter');
+}
+
+describeE2E('Phone width takeover', { context: phoneContext(PHONE) }, (ctx) => {
+  test('phone width wraps large text, a swipe reads earlier output, and release restores the overview', async () => {
+    await ctx.setupPage();
+    const { page } = ctx;
+    await waitForPhoneGrid(page);
+    const originalPane = await page.evaluate(() => window.app.view().activePaneId);
+    await page.getByTestId('phone-tab-strip').getByRole('button', { name: 'Create new tab' }).tap();
+    const paneId = await waitForCondition(
+      page,
+      () =>
+        page.evaluate((previous) => {
+          const active = window.app.view().activePaneId;
+          const screen = document.querySelector('.phone-pty .pane-active [role="log"]');
+          return (
+            active !== previous &&
+            /^%\d+$/.test(active ?? '') &&
+            screen?.closest(`[data-pane-id="${active}"]`) &&
+            active
+          );
+        }, originalPane),
+      15000,
+      'the new tab to show its confirmed tmux pane',
+    );
+    await waitForPhoneGrid(page);
+    await waitForShellPrompt(page);
+    const overview = tmuxPane(paneId);
+
+    await showKeyboard(page, true);
+    await enterCommand(page, "printf '%s\\n' 'OVERVIEW_'CELL");
+    const small = await waitForMarker(page, 'OVERVIEW_CELL');
+    await showKeyboard(page, false);
+
+    await page.getByRole('tab', { name: 'Menu', exact: true }).tap();
+    await page.getByTestId('phone-use-phone-width').tap();
+    const narrow = await waitForCondition(
+      page,
+      () => {
+        const size = tmuxPane(paneId);
+        return size.width > 0 && size.width < overview.width && size;
+      },
+      10000,
+      'tmux itself to reduce the pane columns',
+    );
+
+    await showKeyboard(page, true);
+    const first = 'WRAP_BEGIN';
+    const last = 'WRAP_END';
+    const count = 64;
+    const oldMarker = `past-${String(count - narrow.height).padStart(2, '0')}`;
+    await enterCommand(
+      page,
+      `for i in $(seq 1 ${count}); do printf 'past-%02d\\n' "$i"; done; ` +
+        `printf '%s%0*d%s\\n' 'WRAP_'BEGIN ${narrow.width - first.length} 0 'WRAP_'END`,
+    );
+    const firstLine = await waitForMarker(page, first);
+    const secondLine = await waitForMarker(page, last);
+    expect(secondLine.top - firstLine.top).toBeCloseTo(firstLine.rowHeight, 0);
+    expect(secondLine.fontSize).toBeGreaterThanOrEqual(13);
+    expect(secondLine.height).toBeGreaterThan(small.height + 3);
+    await showKeyboard(page, false);
+    const wasVisible = await visibleMarker(page, { marker: oldMarker, scope: LIVE });
+    expect(wasVisible).toBeNull();
+
+    // The start and end of the swipe stay in the part of the pane a thumb
+    // can reach. Drag toward the older rows without changing the type size.
+    const { x, y, distance } = await page.evaluate(() => {
+      const frame = document.querySelector('.phone-pty').getBoundingClientRect();
+      const pane = document.querySelector('.phone-pty .pane-active .pane-content');
+      const rect = pane.getBoundingClientRect();
+      const top = Math.max(0, frame.top, rect.top);
+      const bottom = Math.min(window.innerHeight, frame.bottom, rect.bottom);
+      return { x: rect.left + rect.width / 2, y: top + 12, distance: (bottom - top) * 0.5 };
+    });
+    await swipe(page, x, y, y + distance, 18);
+    const historical = await waitForMarker(page, oldMarker, HISTORY);
+    expect(historical.height).toBeCloseTo(secondLine.height, 0);
+
+    await showKeyboard(page, true);
+    await enterCommand(page, "printf '%s\\n' 'BACK_TO_'LIVE");
+    await waitForCopyMode(page, false, 5000);
+    await waitForMarker(page, 'BACK_TO_LIVE');
+    await showKeyboard(page, false);
+
+    await page.getByTestId('phone-use-desktop-width').tap();
+    await waitForPhoneGrid(page);
+    const restored = tmuxPane(paneId);
+    expect({ width: restored.width, height: restored.height }).toEqual({
+      width: overview.width,
+      height: overview.height,
+    });
+    const restoredType = await waitForMarker(page, 'BACK_TO_LIVE');
+    expect(restoredType.height).toBeCloseTo(small.height, 0);
+  }, 120000);
+});

@@ -22,6 +22,11 @@ pub(super) enum Waiter<W> {
     NativeSizes,
     /// The local policy of a window before claiming its browser viewport.
     WindowSizePolicy(WindowId),
+    /// An explicit resize's own geometry read, guarded by claim identity.
+    MobileGeometry(WindowId, String),
+    /// The in-band guard decided whether a window could accept a loan.
+    #[cfg(feature = "native")]
+    MobileClaim(W, WindowId, String),
 }
 
 /// Keystrokes (`send-keys`, pinned or not) are not marker-wrapped: they are
@@ -145,6 +150,19 @@ impl<W> MonitorCore<W> {
                         .reply(id, error.is_none().then_some(output.as_str()));
                 }
             }
+            Some((Waiter::MobileGeometry(id, nonce), _, _)) => {
+                self.mobile_geometry_reply(&id, &nonce, error.is_none().then_some(&output));
+            }
+            #[cfg(feature = "native")]
+            Some((Waiter::MobileClaim(w, window, nonce), _, _)) => {
+                self.on_mobile_reply(
+                    w,
+                    &window,
+                    &nonce,
+                    CommandReply { output, error },
+                    &mut actions,
+                );
+            }
             Some((Waiter::ReportFailure, _, _)) => {
                 messages(&mut actions, output.lines());
                 // tmux answers a control client's `show-messages` or
@@ -221,8 +239,22 @@ impl<W> MonitorCore<W> {
                         native.leases.reply(id, None);
                     }
                 }
+                #[cfg(feature = "native")]
+                Waiter::MobileClaim(w, window, nonce) => {
+                    warn_unanswered(id, heard, "mobile viewport claim timed out");
+                    self.finish_mobile_claim(&nonce, false, &mut actions);
+                    actions.push(Action::Send(vec![super::mobile_viewport::relinquish_if(
+                        &window,
+                        &super::mobile_viewport::mobile_matches(&nonce),
+                    )]));
+                    actions.push(Action::Answer(
+                        w,
+                        CommandReply::failed(super::REPLY_TIMED_OUT),
+                    ));
+                }
                 // A long `run-shell` is a legitimate reason for a late END
                 // marker; with nobody waiting there is nothing to report.
+                Waiter::MobileGeometry(id, nonce) => self.mobile_geometry_reply(&id, &nonce, None),
                 Waiter::ReportFailure | Waiter::RunShell(_) => {}
             }
         }

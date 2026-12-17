@@ -40,6 +40,7 @@ Press `Ctrl+a`, release, then the key.
 | `\|`, `\` or `%` | Split right                              |
 | `c`              | New tab                                  |
 | `H` `J` `K` `L`  | Resize the pane by 5 (repeats)           |
+| `F8`             | Reclaim this window's desktop width from the phone |
 | `<` / `>`        | Swap with the previous / next pane       |
 | `=`              | Add a pane to the current pane's group   |
 | `j`              | Join a pane from another tab (a chooser) |
@@ -50,6 +51,13 @@ Press `Ctrl+a`, release, then the key.
 | `!`              | Break the pane out to its own tab        |
 
 `z`, `[` and `!` are tmux's own defaults and still work. Other tmux defaults you have not rebound are kept too.
+
+Press `prefix F8` in native tmux to return the shared window to desktop width
+after a phone took over its size. The phone stays connected and can take over
+again. On your own tmux server without tmuxy's defaults, enter
+`tmuxy-desktop-width` in tmux's command prompt (`prefix :`), or add
+`bind F8 tmuxy-desktop-width` after tmuxy's essentials for the same
+shortcut.
 
 ## Keys the app answers itself
 

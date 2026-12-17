@@ -11,4 +11,6 @@ export const phoneGlobalEvents = {
   SET_PHONE_SPLIT: { actions: 'phone_setSplit' },
   SET_PHONE_BOTTOM_VIEW: { actions: 'phone_setBottomView' },
   SET_PHONE_DOCK_SIZE: { actions: 'phone_setDockSize' },
+  PHONE_SET_VIEWPORT_OWNER: { actions: 'phone_setViewportOwner' },
+  PHONE_VIEWPORT_OWNER_ANSWERED: { actions: 'phone_viewportOwnerAnswered' },
 } as const;

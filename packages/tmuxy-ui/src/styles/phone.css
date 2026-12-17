@@ -274,9 +274,10 @@
    sideways. When the height does not fit — a keyboard up, a double tap past
    the room the bottom view gives, or held sideways — the terminal box scrolls
    up and down, kept on the cursor's row (components/phone/usePhoneViewport.ts).
-   usePaneTouch.ts pans both with one finger and hands off excess vertical
-   travel to the terminal. Two fingers still belong to the browser's pinch. */
-.phone-pty.is-zoomed {
+   The readable grid can also be taller than the available space.
+   usePaneTouch.ts pans with one finger and hands off excess vertical travel
+   to the terminal. Two fingers still belong to the browser's pinch. */
+.phone-pty:is(.is-zoomed, .is-readable) {
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pinch-zoom;
@@ -292,7 +293,7 @@
 }
 
 /* After a browser pinch, a finger pans its visual viewport. */
-.tmuxy-native-pinch .phone-pty.is-zoomed,
+.tmuxy-native-pinch .phone-pty:is(.is-zoomed, .is-readable),
 .tmuxy-native-pinch .phone-pty.is-zoomed .phone-zoom-viewport,
 .tmuxy-native-pinch .pane-wrapper {
   touch-action: pan-x pan-y pinch-zoom;

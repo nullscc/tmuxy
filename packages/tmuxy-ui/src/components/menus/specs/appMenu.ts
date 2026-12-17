@@ -10,7 +10,7 @@ import { separator, tidy, type MenuEnv } from '../../../domain/menus/spec';
 import { CORE_ACTIONS } from '../../../domain/actions/registry';
 import { areaMenu, submenuItems } from './layoutMenu';
 import { menuScope } from './menuScope';
-import type { AppMenuAction, AppMenuNode, AppMenuSpec } from './actions';
+import { actionItem, type AppMenuAction, type AppMenuNode, type AppMenuSpec } from './actions';
 
 export interface AppMenuOptions {
   /** The active pane's widget items, for the Pane submenu. */
@@ -85,6 +85,29 @@ export function appMenuSpec(
   options: AppMenuOptions = {},
 ): AppMenuSpec {
   return areaMenu(appScope(ctx, env, options));
+}
+
+const PHONE_WIDTH_ACTIONS = ['core.phone.viewport.claim', 'core.phone.viewport.release'] as const;
+
+/** The phone's app menu includes a way to hand off the live web window's width. */
+export function phoneMenuSpec(
+  ctx: AppMachineContext,
+  env: MenuEnv,
+  options: AppMenuOptions,
+): AppMenuSpec {
+  const base = appMenuSpec(ctx, env, options);
+  if (!ctx.phoneLayout || env.isDemo || env.isTauri) return base;
+  const disabled =
+    !ctx.connected ||
+    ctx.activeWindowId === null ||
+    ctx.phoneViewportPending !== null ||
+    ctx.measuredCell.gridFontSize === null;
+  return [
+    ...PHONE_WIDTH_ACTIONS.map((id) =>
+      actionItem(null, id, { disabled, testId: CORE_ACTIONS[id].menu }),
+    ),
+    ...base,
+  ];
 }
 
 /** The app menu, split as the macOS menu bar lays it out: its submenus, and the app's own items. */

@@ -15,6 +15,16 @@
   },
   {
     "args": {
+      "size": {
+        "cols": 44,
+        "rows": 24
+      },
+      "windowId": "@3"
+    },
+    "cmd": "set_viewport_owner"
+  },
+  {
+    "args": {
       "command": "split-window -h"
     },
     "cmd": "run_tmux_command"

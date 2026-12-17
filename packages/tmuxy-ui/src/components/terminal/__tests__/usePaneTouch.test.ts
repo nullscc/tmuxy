@@ -7,10 +7,10 @@ import { usePaneTouch } from '../usePaneTouch';
 
 const paneId = pid('%1');
 
-function zoomedPane() {
+function zoomedPane({ readable = false } = {}) {
   const frame = document.createElement('div');
-  frame.className = 'phone-pty';
-  frame.style.setProperty('--phone-zoom', '2');
+  frame.className = readable ? 'phone-pty is-readable' : 'phone-pty';
+  frame.style.setProperty('--phone-zoom', readable ? '1' : '2');
   Object.defineProperties(frame, {
     clientHeight: { value: 300 },
     scrollHeight: { value: 600 },
@@ -43,7 +43,7 @@ function zoomedPane() {
         scrollbackOpen,
         copyModeActive: false,
         phoneLayout: true,
-        phoneZoomed: true,
+        phoneZoomed: !readable,
         holdsKeyboard: false,
       });
       usePaneNativeListeners({
@@ -82,6 +82,22 @@ describe('touch on a zoomed terminal', () => {
     touch('touchmove', 100, 135);
     expect(history.scrollTop).toBe(210);
     expect(frame.scrollTop).toBe(0);
+  });
+
+  it('keeps the vertical gesture going into history when the large, unzoomed grid is clipped', () => {
+    const { frame, history, send, touch, rerender } = zoomedPane({ readable: true });
+    frame.scrollTop = 25;
+    touch('touchstart', 100, 100);
+    touch('touchmove', 100, 150);
+    expect(frame.scrollTop).toBe(0);
+    expect(send.mock.calls).toEqual([[{ type: 'ENTER_SCROLL_MODE', paneId, scrollLines: -2 }]]);
+
+    rerender({ scrollbackOpen: true });
+    history.scrollTop = 200;
+    touch('touchmove', 100, 180);
+    expect(history.scrollTop).toBe(170);
+    expect(frame.scrollTop).toBe(0);
+    touch('touchcancel', 100, 180, 0);
   });
 
   it('pans horizontally within the picture, and a fresh outward drag at its edge switches tabs', () => {
@@ -134,40 +150,51 @@ describe('touch on a zoomed terminal', () => {
     }
   });
 
-  it('continues a flick in newly opened history and stops it when the pane is hidden', async () => {
-    const { history, send, touch, rerender } = zoomedPane();
-    const boxes = vi.spyOn(history, 'getClientRects').mockReturnValue({ length: 1 } as DOMRectList);
-    let frame: FrameRequestCallback | undefined;
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-      frame = callback;
-      return 1;
-    });
-    vi.stubGlobal('cancelAnimationFrame', () => {
-      frame = undefined;
-    });
-    try {
-      touch('touchstart', 100, 100, 1, 0);
-      touch('touchmove', 100, 160, 1, 20);
-      touch('touchend', 100, 160, 0, 21);
-      expect(send.mock.calls).toEqual([[{ type: 'ENTER_SCROLL_MODE', paneId, scrollLines: -3 }]]);
+  it.each(['hidden', 'closed'])(
+    'continues a flick in newly opened history until it is %s',
+    async (end) => {
+      const { history, send, touch, rerender } = zoomedPane();
+      const boxes = vi
+        .spyOn(history, 'getClientRects')
+        .mockReturnValue({ length: 1 } as DOMRectList);
+      let frame: FrameRequestCallback | undefined;
+      vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+        frame = callback;
+        return 1;
+      });
+      vi.stubGlobal('cancelAnimationFrame', () => {
+        frame = undefined;
+      });
+      try {
+        touch('touchstart', 100, 100, 1, 0);
+        touch('touchmove', 100, 160, 1, 20);
+        touch('touchend', 100, 160, 0, 21);
+        expect(send.mock.calls).toEqual([[{ type: 'ENTER_SCROLL_MODE', paneId, scrollLines: -3 }]]);
 
-      rerender({ scrollbackOpen: true });
-      history.scrollTop = 200;
-      const now = performance.now();
-      expect(frame).toBeDefined();
-      frame?.(now + 20);
-      await waitFor(() => expect(history.scrollTop).toBeLessThan(200));
-      expect(send).toHaveBeenCalledTimes(1);
+        rerender({ scrollbackOpen: true });
+        history.scrollTop = 200;
+        const now = performance.now();
+        expect(frame).toBeDefined();
+        frame?.(now + 20);
+        await waitFor(() => expect(history.scrollTop).toBeLessThan(200));
+        expect(send).toHaveBeenCalledTimes(1);
 
-      const last = history.scrollTop;
-      boxes.mockReturnValue({ length: 0 } as DOMRectList);
-      frame?.(now + 40);
-      await waitFor(() => expect(boxes).toHaveBeenCalledTimes(2));
-      expect(history.scrollTop).toBe(last);
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
+        const last = history.scrollTop;
+        if (end === 'hidden') {
+          boxes.mockReturnValue({ length: 0 } as DOMRectList);
+          frame?.(now + 40);
+          await waitFor(() => expect(boxes).toHaveBeenCalledTimes(2));
+        } else {
+          rerender({ scrollbackOpen: false });
+          await waitFor(() => expect(frame).toBeUndefined());
+        }
+        expect(history.scrollTop).toBe(last);
+        expect(send).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 
   it('leaves the frame in place when the finger pauses before lifting', () => {
     const { frame, touch } = zoomedPane();

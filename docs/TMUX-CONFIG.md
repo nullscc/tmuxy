@@ -113,8 +113,8 @@ Four layers protect the app, covering different things:
 
 | Layer | Where | Covers |
 | --- | --- | --- |
-| `enforced_settings()`, and the attach's opening commands | `control_mode/monitor_core/attach.rs`, every attach, per-session | `mouse`, `focus-events`, `set-titles`, `set-clipboard off`; `window-size manual` on the current window before its first resize |
-| `window_setup_commands()` | `control_mode/state/window_state.rs`, each window when first listed | `window-size manual`, `aggressive-resize off`, `allow-rename`, `allow-passthrough`; on a tab `pane-border-status top` and a blank `pane-border-format`, on a sidebar `off` |
+| Attach | `control_mode/monitor_core/attach.rs`, per session | `mouse`, `focus-events`, `set-titles`, `set-clipboard off`; initial guest sizing |
+| Window setup | `control_mode/state/window_state.rs`, per window | `allow-rename`, `allow-passthrough`, blank `pane-border-format`, `pane-border-status top` (sidebars: `off`). The guest owns sizing; a native monitor preserves `aggressive-resize` and leases `window-size`. |
 | `tmuxy.essentials.conf` | sourced first and again last in the chain | the `tmuxy-*` command-aliases, `destroy-unattached off`, `exit-empty off`, `default-terminal`, `terminal-overrides`, `escape-time 0`, `history-limit` |
 | nothing | — | everything else, which is taste |
 
@@ -161,6 +161,7 @@ The defaults:
   prefix (ctrl+a)          the short menu
     -  |   split           c   new tab        s / S   the left / right sidebar
     p      PANE mode       t   TAB mode       ?       every key, table by table
+    F8     reclaim desktop width
 
   PANE                                      TAB
     h j k l   focus          H J K L  resize    h l   prev / next     c   new

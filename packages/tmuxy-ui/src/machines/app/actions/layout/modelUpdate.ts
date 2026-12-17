@@ -254,7 +254,10 @@ export const layoutModelUpdateActions = {
       cols: context.totalWidth,
       rows: context.totalHeight,
     });
-    const gridChanged = before.cols !== grid.cols || before.rows !== grid.rows;
+    const gridChanged =
+      before.cols !== grid.cols ||
+      before.rows !== grid.rows ||
+      (context.phoneViewport !== null && switchingWindow);
     enqueue(
       // cross-cutting: the store's snapshot is mirrored into every slice that derives from it.
       assign(({ context: ctx }) => ({

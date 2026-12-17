@@ -5,7 +5,7 @@ import type { AppMachineContext } from '../../../../machines/types/context';
 import type { TmuxPane, TmuxWindow } from '../../../../domain/client';
 import type { MenuEnv } from '../../../../domain/menus/spec';
 import { menuBarSpec } from '../menuBar';
-import { appMenuSpec } from '../appMenu';
+import { appMenuSpec, phoneMenuSpec } from '../appMenu';
 import { paneMenuSpec } from '../paneMenu';
 import { tabMenuSpec } from '../tabMenu';
 import { selectionMenuSpec } from '../selectionMenu';
@@ -84,6 +84,7 @@ function everyMenu(): AppMenuSpec[] {
     specs.push(
       appMenuSpec(CTX, env, { windowMenu }),
       appMenuSpec(marked, env),
+      phoneMenuSpec({ ...CTX, phoneLayout: true }, env, {}),
       menuBarSpec(CTX, env, { windowMenu }),
       sessionSwitcherSpec(CTX, env, '', { withNewSession: true }),
       sessionSwitcherSpec(CTX, env, 'fresh', { withNewSession: true }),

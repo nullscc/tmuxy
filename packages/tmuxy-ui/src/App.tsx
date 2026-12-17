@@ -32,6 +32,7 @@ import {
 } from './machines/selectors/layout';
 import { PHONE_DOCK_VIEW } from './domain/ui/phoneAreas';
 import { gridExtent } from './domain/paneGeometry';
+import { phoneShowsReadableGrid } from './machines/app/helpers';
 import {
   selectError,
   selectFatalError,
@@ -110,6 +111,11 @@ function App({ renderTabline }: { renderTabline?: RenderTabline } = {}) {
       ? gridExtent(ctx.panes, ctx.activeWindowId, { cols: PHONE_COLS, rows: PHONE_ROWS }).rows
       : PHONE_ROWS,
   );
+  const phoneReadable = useAppSelector((ctx) => {
+    if (!ctx.phoneLayout || !ctx.phoneViewport) return false;
+    const grid = gridExtent(ctx.panes, ctx.activeWindowId, { cols: PHONE_COLS, rows: PHONE_ROWS });
+    return phoneShowsReadableGrid(ctx, grid.cols);
+  });
   const cursorKey = useAppSelector((ctx) => {
     const pane = ctx.panes.find((p) => p.tmuxId === ctx.activePaneId);
     return pane ? `${pane.tmuxId} ${pane.y} ${pane.cursorY} ${pane.inMode}` : '';
@@ -229,7 +235,7 @@ function App({ renderTabline }: { renderTabline?: RenderTabline } = {}) {
   const phonePty = (
     <div
       ref={ptyRef}
-      className={`phone-pty${phoneZoomed ? ' is-zoomed' : ''}`}
+      className={`phone-pty${phoneZoomed ? ' is-zoomed' : ''}${phoneReadable ? ' is-readable' : ''}`}
       style={
         {
           ...gridTypeStyle(gridType),

@@ -4,11 +4,11 @@ use std::fmt::Write as _;
 
 use super::{default_prefix, packages, HEADER};
 
-/// The conf's bindings the guests leave out, by table: the prefix itself, and
-/// the stacks, floats, marks, prompts and choosers their tmuxy build does not
-/// carry.
+/// The conf's bindings the guests leave out, by table: the prefix itself,
+/// native viewport handoff, and the stacks, floats, marks, prompts and choosers
+/// their tmuxy build does not carry.
 const GUEST_OMITS: [(&str, &[&str]); 2] = [
-    ("prefix", &["C-a", "a", "j"]),
+    ("prefix", &["C-a", "a", "F8", "j"]),
     ("pane", &["s", "S", "=", "f", "m", ",", "g"]),
 ];
 

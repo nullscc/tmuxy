@@ -44,7 +44,7 @@ async fn a_tab_picked_after_a_rename_is_selected() {
         .to_string();
 
     // What a tab click sends, by the router path every client mutation takes.
-    tmuxy_core::host::run_with_output(&monitor.tx, &format!("select-window -t {picked}"), None)
+    tmuxy_core::host::run_with_output(&monitor.tx, &format!("select-window -t {picked}"))
         .await
         .expect("the select runs in the renamed session");
 

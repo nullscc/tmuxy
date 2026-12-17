@@ -224,6 +224,7 @@ impl SessionConnections {
     /// guard scheduled before it arrived is stale.
     pub fn register(&mut self, conn_id: u64) {
         self.connections.push(conn_id);
+        self.runtime.register_viewport_client(conn_id);
         self.idle_guard_gen += 1;
     }
 

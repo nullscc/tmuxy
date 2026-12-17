@@ -140,19 +140,6 @@ pub(crate) async fn hold_for_agent(state: &Arc<AppState>, session: &str) {
     }
 }
 
-/// The viewport size a freshly created window should be resized to, or `None`
-/// when there is none yet (no client has reported one and the size is not
-/// fixed).
-pub(crate) async fn new_window_client_size(
-    state: &Arc<AppState>,
-    session: &str,
-) -> Option<(u32, u32)> {
-    state
-        .runtime(session)
-        .await
-        .and_then(|runtime| runtime.size())
-}
-
 /// The client a request names by its `X-Connection-Id`, when it is one of
 /// the session's open streams. Without an id one caller's viewport cannot be
 /// told from another's, and a size kept for an id no stream owns would never

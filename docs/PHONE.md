@@ -23,7 +23,15 @@ E2E suites are `tests/12-touch*.test.js` ([TESTS-E2E.md](TESTS-E2E.md)).
 
 ## Layout
 
-On a phone (`(pointer: coarse), (max-width: 600px)`, or the `phoneLayout` config override a story uses) the size actor sends `SET_PHONE_LAYOUT` and the machine fixes every `SET_TARGET_SIZE` at 80 × 24: the window is never sized to the screen. Instead the cell shrinks until 80 columns span the pane container exactly (`infra/dom/phoneLayout.ts`), which on a phone has 4px of padding each side so the grid's outer borders stay on screen; `SET_CHAR_SIZE` carries the grid's own font size, which `App.tsx` scopes to the terminal so the chrome keeps its size. The layout is then the desktop's tab strip along the top, the terminal under it with tmux's line in the chrome's type (the host at the left edge, the session at the right, a mode's chip alone in a mode), and under that, in order, the key row and the bottom view as a sheet with its handle — a section each below.
+On a phone (`(pointer: coarse), (max-width: 600px)`, or the `phoneLayout` config override a story uses) the size actor sends `SET_PHONE_LAYOUT` and ordinary viewport reports request an 80 × 24 window. The overview fits the actual window into that budget; a native tmux viewer may be keeping it wider. The pane container has 4px of padding on each side so its outer borders stay on screen. `SET_CHAR_SIZE` carries the measured cell from `infra/dom/phoneLayout.ts`, and `App.tsx` scopes the fitted font to the terminal so the chrome keeps its size. The tab strip comes first, the terminal and its status line below, then the key row and the bottom view as a sheet with its handle.
+
+### Larger type with real line wrapping
+
+In the web app, tap **Menu → Use phone width** to size the current terminal tab for larger cells. This makes the actual tmux window narrower so shell output wraps, rather than magnifying a wide picture. The same window is narrower on the computer until it is handed back; the programs and connections stay open. Ordinary viewport reports are unchanged, other windows retain their sizing policy, and an explicitly fixed or manually sized window is protected.
+
+Tap **Use desktop width** to give up phone sizing. On an attached computer, press **prefix F8** in the same window if you use the tmuxy bindings. With your own bindings, open tmux's command prompt (normally **prefix :**) in that window and enter `tmuxy-desktop-width`, an alias installed by the tmuxy essentials. If no native terminal is attached, normal browser sizing resumes (the phone's 80 × 24 overview when it is the only client). Browser disconnects and graceful server shutdown release the phone's claim automatically. If the server is forcibly stopped and no monitor for that window survives, use the native shortcut or alias to recover the window's sizing policy. To narrow the window again, explicitly choose **Use phone width**; typing and scrolling do not claim it.
+
+The larger view remains a working terminal. To see earlier shell output, drag down with one finger (move the view toward older rows), then scroll the history in either direction. Scrolling to the bottom or typing returns to the live prompt. You can keep the larger type throughout. Full-screen programs handle their own scrolling. Double tap and browser pinch remain picture zoom, separate from **Use phone width**.
 
 ### The tab strip
 
@@ -63,4 +71,4 @@ The status line under the terminal is the desktop's — the hints at the left, t
 
 ## The keyboard
 
-A phone's keyboard covers the page rather than resizing it, so the app follows the visual viewport (`components/phone/usePhoneViewport.ts`): the bottom view gives way first (while the dock has the keyboard, the terminal folds away instead, the keys staying), then the terminal is cut short and scrolled to keep the cursor's row in view; the type never shrinks for a keyboard. A phone on a session shared with a desktop client shrinks that client's window to 80 × 24 too, as any smaller client does.
+A phone's keyboard covers the page rather than resizing it, so the app follows the visual viewport (`components/phone/usePhoneViewport.ts`): the bottom view gives way first (while the dock has the keyboard, the terminal folds away instead, the keys staying), then the terminal is cut short and scrolled to keep the cursor's row in view. The type and requested window size stay the same when the keyboard opens.

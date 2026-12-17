@@ -146,9 +146,11 @@ pub fn set_trace_level(level: &str) -> &'static str {
 pub async fn run_with_output(
     tx: &MonitorCommandSender,
     command: &str,
-    size: Option<(u32, u32)>,
 ) -> Result<String, CommandError> {
-    match route_command(command, size) {
+    // Native tabs are sized by the monitor's reversible window lease.
+    // The eager guest rewrite uses resizew, leaving a native window manual
+    // before the monitor has had a chance to record its original policy.
+    match route_command(command, None) {
         Route::Blocked(reason) => Err(CommandError::forbidden(reason)),
         Route::ControlMode(cmd) => query(tx, &cmd).await,
     }
@@ -166,13 +168,12 @@ pub async fn run_with_output(
 pub async fn run_client_command<F>(
     tx: &MonitorCommandSender,
     command: &str,
-    size: Option<(u32, u32)>,
     after_source_file: impl FnOnce() -> F,
 ) -> Result<(), CommandError>
 where
     F: Future<Output = ()>,
 {
-    let routed = match route_command(command, size) {
+    let routed = match route_command(command, None) {
         Route::Blocked(reason) => {
             tracing::warn!(target: "tmuxy_core::host", reason, "blocked command");
             return Ok(());

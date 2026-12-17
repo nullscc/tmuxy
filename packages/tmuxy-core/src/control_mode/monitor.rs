@@ -18,10 +18,26 @@ use tracing::{debug, info, instrument, trace, warn};
 pub enum MonitorCommand {
     /// Size the session from the viewport. An explicitly fixed size takes
     /// precedence over any native terminal viewing a window.
-    ResizeWindow { cols: u32, rows: u32, fixed: bool },
+    ResizeWindow {
+        cols: u32,
+        rows: u32,
+        fixed: bool,
+    },
+    /// An explicit mobile sizing loan, separate from passive viewport reports.
+    SetViewportOwner {
+        client: u64,
+        window: crate::WindowId,
+        size: Option<(u32, u32)>,
+        reply: Caller,
+    },
+    ReleaseMobileViewports {
+        client: u64,
+    },
     /// Run an arbitrary tmux command through control mode, fire-and-forget.
     /// The command's own `%begin/%end` block is not attributed to anyone.
-    RunCommand { command: String },
+    RunCommand {
+        command: String,
+    },
     /// Run a tmux command through control mode and get its output back.
     ///
     /// The one way to *read* from tmux while a control-mode client is

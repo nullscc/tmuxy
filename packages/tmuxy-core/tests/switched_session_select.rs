@@ -48,7 +48,7 @@ async fn a_tab_picked_after_a_switch_client_is_selected_in_the_session_switched_
     };
 
     // The session menu's switch, the way the desktop sends it.
-    tmuxy_core::host::run_with_output(&monitor.tx, "switch-client -t '=away'", None)
+    tmuxy_core::host::run_with_output(&monitor.tx, "switch-client -t '=away'")
         .await
         .expect("the switch runs");
     common::wait_until("the client on away", Duration::from_secs(10), || {
@@ -86,7 +86,7 @@ async fn a_tab_picked_after_a_switch_client_is_selected_in_the_session_switched_
         .find(|id| *id != start)
         .expect("a second tab")
         .to_string();
-    tmuxy_core::host::run_with_output(&monitor.tx, &format!("select-window -t {picked}"), None)
+    tmuxy_core::host::run_with_output(&monitor.tx, &format!("select-window -t {picked}"))
         .await
         .expect("the select runs in the session switched to");
     common::wait_until("away on the picked tab", Duration::from_secs(10), || {

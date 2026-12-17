@@ -42,7 +42,7 @@ export const connectionGlobalEvents = {
   },
   // The palette's slice forgets a place it was on its way to in another session.
   SWITCH_SESSION: { actions: ['connection_switchSession', 'palette_leave'] },
-  TMUX_SESSION_SWITCHED: { actions: 'connection_sessionSwitched' },
+  TMUX_SESSION_SWITCHED: { actions: ['connection_sessionSwitched', 'phone_resetViewport'] },
   NEW_SESSION: { actions: 'connection_newSession' },
   KEYBINDINGS_RECEIVED: { actions: 'connection_keybindingsReceived' },
 } as const;

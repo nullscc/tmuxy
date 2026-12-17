@@ -53,7 +53,7 @@ async fn a_tab_picked_in_one_group_member_moves_that_member_alone() {
 
     // What a tab click sends, routed the way every client mutation is, on the
     // first window's own connection.
-    tmuxy_core::host::run_with_output(&first.tx, &format!("select-window -t {picked}"), None)
+    tmuxy_core::host::run_with_output(&first.tx, &format!("select-window -t {picked}"))
         .await
         .expect("the select runs");
 

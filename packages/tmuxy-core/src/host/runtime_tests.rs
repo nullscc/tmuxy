@@ -81,6 +81,44 @@ async fn a_viewport_below_the_floor_is_raised_to_it() {
     );
 }
 
+#[tokio::test]
+async fn a_post_that_outlives_its_stream_cannot_recreate_a_viewport_loan() {
+    let (runtime, _) = runtime();
+    let (tx, mut rx) = tokio::sync::mpsc::channel(2);
+    runtime.connected(tx).await;
+    runtime.register_viewport_client(7);
+    let window = crate::WindowId::from_number(1);
+
+    let (first, ()) = tokio::join!(
+        runtime.set_viewport_owner(7, window.clone(), Some((45, 24))),
+        async {
+            let Some(MonitorCommand::SetViewportOwner {
+                client: 7, reply, ..
+            }) = rx.recv().await
+            else {
+                panic!("a live stream sends its claim");
+            };
+            runtime.client_left(7).await;
+            assert!(matches!(
+                rx.recv().await,
+                Some(MonitorCommand::ReleaseMobileViewports { client: 7 })
+            ));
+            reply
+                .send(crate::control_mode::monitor_core::CommandReply {
+                    output: String::new(),
+                    error: None,
+                })
+                .unwrap();
+        }
+    );
+    first.unwrap();
+    assert!(runtime
+        .set_viewport_owner(7, window, Some((45, 24)))
+        .await
+        .is_err());
+    assert!(rx.try_recv().is_err(), "the late POST did not reach tmux");
+}
+
 /// The size last sent records a size that REACHED tmux. It was once written
 /// before anything was sent, so a monitor that had not registered its command
 /// channel yet dropped the resize while the size was remembered as applied;
