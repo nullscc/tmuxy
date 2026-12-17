@@ -15,7 +15,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 
 import { Effect, Fiber } from 'effect';
 import type { AppMachineEvent } from '../../machines/types/events';
 import { sendScrollLines, takeWholeRows, scrollByRows } from './scrollUtils';
-import { clientToCell } from './paneMouseHelpers';
+import { clientToCell, reportPosition, type ReportPosition } from './paneMouseHelpers';
 import {
   focusMobileInput,
   raiseMobileKeyboard,
@@ -90,6 +90,8 @@ interface UsePaneTouchOptions {
   charHeight: number;
   alternateOn: boolean;
   mouseAnyFlag: boolean;
+  mousePixelsFlag: boolean;
+  announcedCell: string;
   scrollRef: RefObject<HTMLDivElement | null>;
   contentRef: RefObject<HTMLDivElement | null>;
   send: (event: AppMachineEvent) => void;
@@ -136,6 +138,8 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
     charHeight,
     alternateOn,
     mouseAnyFlag,
+    mousePixelsFlag,
+    announcedCell,
     scrollRef,
     contentRef,
     send,
@@ -162,6 +166,9 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
   const lastTapToggledRef = useRef(false);
   const holdTimerRef = useRef<number | null>(null);
   const zoomGestureRef = useRef<ZoomGesture | null>(null);
+  // Keep a drag on the application's region under the first touch, even if
+  // the finger later crosses into another region or lifts during a flick.
+  const scrollOriginRef = useRef<ReportPosition | undefined>(undefined);
   // The finger on the screen started a gesture this hook is following.
   const gestureRef = useRef(false);
 
@@ -232,6 +239,7 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
           lines,
           alternateOn,
           mouseAnyFlag,
+          at: scrollOriginRef.current,
         });
       } else if (historySize > 0 && deltaPixels > 0 && !openedHistoryRef.current) {
         // Opens the scroll view, as a wheel-up does: until then the container
@@ -313,6 +321,20 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
       velocitySamplesRef.current = [{ t: e.timeStamp, y: touch.clientY }];
       slideSamplesRef.current = [start];
       zoomGestureRef.current = phoneLayout ? readZoomGesture(e.target, phoneZoomed) : null;
+      const grid = scrollRef.current;
+      scrollOriginRef.current =
+        mouseAnyFlag && grid
+          ? reportPosition(
+              touch,
+              grid,
+              null,
+              charWidth,
+              charHeight,
+              mousePixelsFlag,
+              announcedCell,
+              zoomGestureRef.current?.scale,
+            )
+          : undefined;
 
       // Pinch-zoomed, a finger is left to the browser: on iOS a first finger
       // whose touchstart was cancelled takes the whole gesture from it, so a
@@ -327,7 +349,21 @@ export function usePaneTouch(options: UsePaneTouchOptions) {
         }, HOLD_MS);
       }
     },
-    [cancelMomentum, cancelHold, canHold, phoneLayout, phoneZoomed, beginHold, letGo],
+    [
+      cancelMomentum,
+      cancelHold,
+      canHold,
+      phoneLayout,
+      phoneZoomed,
+      beginHold,
+      letGo,
+      mouseAnyFlag,
+      scrollRef,
+      charWidth,
+      charHeight,
+      mousePixelsFlag,
+      announcedCell,
+    ],
   );
 
   const handleTouchMove = useCallback(

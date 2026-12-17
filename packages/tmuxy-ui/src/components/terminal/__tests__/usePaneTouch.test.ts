@@ -7,13 +7,18 @@ import { usePaneTouch } from '../usePaneTouch';
 
 const paneId = pid('%1');
 
-function zoomedPane({ readable = false } = {}) {
+function touchPane({
+  readable = false,
+  zoomed = !readable,
+  mouseTracking = false,
+  pixels = false,
+}: { readable?: boolean; zoomed?: boolean; mouseTracking?: boolean; pixels?: boolean } = {}) {
   const frame = document.createElement('div');
   frame.className = readable ? 'phone-pty is-readable' : 'phone-pty';
-  frame.style.setProperty('--phone-zoom', readable ? '1' : '2');
+  frame.style.setProperty('--phone-zoom', zoomed ? '2' : '1');
   Object.defineProperties(frame, {
     clientHeight: { value: 300 },
-    scrollHeight: { value: 600 },
+    scrollHeight: { value: mouseTracking ? 300 : 600 },
   });
   const viewport = document.createElement('div');
   viewport.className = 'phone-zoom-viewport';
@@ -26,6 +31,7 @@ function zoomedPane({ readable = false } = {}) {
   frame.append(viewport);
   viewport.append(pane);
   pane.append(history);
+  vi.spyOn(history, 'getBoundingClientRect').mockReturnValue(new DOMRect(40, 50, 400, 240));
   const send = vi.fn<(event: AppMachineEvent) => void>();
   const { rerender } = renderHook(
     ({ scrollbackOpen }) => {
@@ -33,8 +39,10 @@ function zoomedPane({ readable = false } = {}) {
         paneId,
         charWidth: 5,
         charHeight: 10,
-        alternateOn: false,
-        mouseAnyFlag: false,
+        alternateOn: mouseTracking,
+        mouseAnyFlag: mouseTracking,
+        mousePixelsFlag: pixels,
+        announcedCell: '8x16',
         scrollRef: { current: history },
         contentRef: { current: null },
         send,
@@ -43,7 +51,7 @@ function zoomedPane({ readable = false } = {}) {
         scrollbackOpen,
         copyModeActive: false,
         phoneLayout: true,
-        phoneZoomed: !readable,
+        phoneZoomed: zoomed,
         holdsKeyboard: false,
       });
       usePaneNativeListeners({
@@ -64,9 +72,39 @@ function zoomedPane({ readable = false } = {}) {
   return { frame, viewport, history, send, touch, rerender };
 }
 
+describe('touch on a mouse-tracking alternate screen', () => {
+  it.each([
+    { zoomed: false, scale: 1, pixels: false, at: { x: 7, y: 6 } },
+    { zoomed: true, scale: 2, pixels: false, at: { x: 7, y: 6 } },
+    { zoomed: true, scale: 2, pixels: true, at: { x: 50, y: 85 } },
+  ])(
+    'sends both wheel directions at the finger’s starting point (scale $scale, pixels $pixels)',
+    ({ zoomed, scale, pixels, at }) => {
+      const { send, touch } = touchPane({ zoomed, mouseTracking: true, pixels });
+      const x = 40 + 31 * scale;
+      const y = 50 + 53 * scale;
+      touch('touchstart', x, y);
+      touch('touchmove', x, y + 20 * scale);
+      touch('touchmove', x, y);
+      expect(send.mock.calls).toEqual(
+        [64, 65].map((button) => [
+          {
+            type: 'DISPATCH_OP',
+            op: {
+              _tag: 'SendMouse',
+              paneId,
+              reports: Array.from({ length: 2 }, () => ({ button, ...at, release: false })),
+            },
+          },
+        ]),
+      );
+    },
+  );
+});
+
 describe('touch on a zoomed terminal', () => {
   it('pans to the top, hands leftover movement to history at the zoomed row height, and scrolls the open history', () => {
-    const { frame, history, send, touch, rerender } = zoomedPane();
+    const { frame, history, send, touch, rerender } = touchPane();
     frame.scrollTop = 25;
     touch('touchstart', 100, 100);
     touch('touchmove', 100, 115);
@@ -85,7 +123,7 @@ describe('touch on a zoomed terminal', () => {
   });
 
   it('keeps the vertical gesture going into history when the large, unzoomed grid is clipped', () => {
-    const { frame, history, send, touch, rerender } = zoomedPane({ readable: true });
+    const { frame, history, send, touch, rerender } = touchPane({ readable: true });
     frame.scrollTop = 25;
     touch('touchstart', 100, 100);
     touch('touchmove', 100, 150);
@@ -101,7 +139,7 @@ describe('touch on a zoomed terminal', () => {
   });
 
   it('pans horizontally within the picture, and a fresh outward drag at its edge switches tabs', () => {
-    const { viewport, send, touch } = zoomedPane();
+    const { viewport, send, touch } = touchPane();
     viewport.scrollLeft = 30;
     touch('touchstart', 100, 100);
     touch('touchmove', 150, 100);
@@ -119,7 +157,7 @@ describe('touch on a zoomed terminal', () => {
   ])(
     'cancels an outward tab slide when a second finger lands $where the pane',
     ({ event, touches }) => {
-      const { frame, send, touch } = zoomedPane();
+      const { frame, send, touch } = touchPane();
       frame.scrollTop = 25;
       expect(touch('touchstart', 100, 100).defaultPrevented).toBe(false);
       touch('touchmove', 310, 100);
@@ -139,7 +177,7 @@ describe('touch on a zoomed terminal', () => {
   it('leaves touch events to the browser while the page is pinch zoomed', () => {
     vi.stubGlobal('visualViewport', { scale: 1.5 });
     try {
-      const { frame, send, touch } = zoomedPane();
+      const { frame, send, touch } = touchPane();
       frame.scrollTop = 25;
       expect(touch('touchstart', 100, 100).defaultPrevented).toBe(false);
       expect(touch('touchmove', 100, 180).defaultPrevented).toBe(false);
@@ -153,7 +191,7 @@ describe('touch on a zoomed terminal', () => {
   it.each(['hidden', 'closed'])(
     'continues a flick in newly opened history until it is %s',
     async (end) => {
-      const { history, send, touch, rerender } = zoomedPane();
+      const { history, send, touch, rerender } = touchPane();
       const boxes = vi
         .spyOn(history, 'getClientRects')
         .mockReturnValue({ length: 1 } as DOMRectList);
@@ -197,7 +235,7 @@ describe('touch on a zoomed terminal', () => {
   );
 
   it('leaves the frame in place when the finger pauses before lifting', () => {
-    const { frame, touch } = zoomedPane();
+    const { frame, touch } = touchPane();
     const requestFrame = vi.fn();
     vi.stubGlobal('requestAnimationFrame', requestFrame);
     try {

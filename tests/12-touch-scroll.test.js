@@ -25,6 +25,9 @@ const {
   waitForCopyMode,
   getCopyModeState,
   waitForCondition,
+  startMouseCapture,
+  stopMouseCapture,
+  ensureMouseCaptureStopped,
 } = require('./helpers');
 
 describeE2E(
@@ -78,6 +81,46 @@ describeE2E(
       await waitForTerminalText(ctx.page, 'SCROLL_VIEW_CLOSED', 20000, { notOnLineWith: 'echo' });
       const live = await boxOf(ctx.page, '.pane-active .pane-live-screen');
       expect(live.height).toBeGreaterThan(0);
+    }, 120000);
+  },
+);
+
+describeE2E(
+  'Phone scrolling inside a full-screen mouse app',
+  { context: phoneContext(PHONE) },
+  (ctx) => {
+    afterEach(async () => {
+      await ensureMouseCaptureStopped(ctx);
+    }, ctx.hookTimeout);
+
+    test('a drag in either direction reaches the full-screen app at the touched cell', async () => {
+      await ctx.setupPage();
+      const page = ctx.page;
+      await waitForPhoneGrid(page);
+      const keyboardKey = await keyRowCentre(page, '⌨');
+      await page.touchscreen.tap(keyboardKey.x, keyboardKey.y);
+      await startMouseCapture(ctx, {
+        touch: true,
+        modes: [1049, 1003, 1006],
+      });
+      const scope = '.pane-active';
+      await waitForTerminalText(page, 'READY', 15000, { scope });
+      const from = await page.evaluate(() => {
+        const grid = document.querySelector('.pane-active .pane-scroll-container');
+        const row = grid.querySelector('.terminal-line');
+        const box = grid.getBoundingClientRect();
+        const w = parseFloat(getComputedStyle(row).getPropertyValue('--cell-w'));
+        const h = row.getBoundingClientRect().height;
+        return { x: box.left + 12.5 * w, y: box.top + 6.5 * h, h, bottom: box.bottom };
+      });
+      const to = from.y + 4 * from.h;
+      expect(from.h).toBeGreaterThan(0);
+      expect(to).toBeLessThan(from.bottom);
+      await swipe(page, from.x, from.y, to);
+      await waitForTerminalText(page, 'scroll_up:btn=64:x=13:y=7', 15000, { scope });
+      await swipe(page, from.x, to, from.y);
+      await waitForTerminalText(page, 'scroll_down:btn=65:x=13:y=11', 15000, { scope });
+      await stopMouseCapture(ctx);
     }, 120000);
   },
 );

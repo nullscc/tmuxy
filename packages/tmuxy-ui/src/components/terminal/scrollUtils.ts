@@ -36,17 +36,18 @@ interface ScrollCommandOptions {
   lines: number;
   alternateOn: boolean;
   mouseAnyFlag: boolean;
-  /** Where the SGR report says the pointer is, 1-based; the first cell by default. */
+  /** Where the SGR report says the pointer is, 1-based. */
   at?: { x: number; y: number };
 }
 
 /**
  * A mouse-tracking application gets SGR wheel reports, even on the alternate
  * screen: arrow keys would move nvim's cursor, not its viewport. The alternate
- * screen without mouse tracking gets Up/Down. False for a pane that is neither.
+ * screen without mouse tracking gets Up/Down. A mouse wheel needs a position
+ * in the pane; a shell's scrollback is handled by the caller.
  */
 export function sendScrollLines(opts: ScrollCommandOptions): boolean {
-  const { send, paneId, lines, alternateOn, mouseAnyFlag, at = { x: 1, y: 1 } } = opts;
+  const { send, paneId, lines, alternateOn, mouseAnyFlag, at } = opts;
 
   if (lines === 0) return true;
 
@@ -56,6 +57,7 @@ export function sendScrollLines(opts: ScrollCommandOptions): boolean {
   const absLines = Math.abs(lines);
 
   if (mouseAnyFlag) {
+    if (!at) return false;
     // SGR wheel buttons: 64 up, 65 down.
     const button = isScrollUp ? 64 : 65;
     // One op for the whole flick: a report a row, in a single command.

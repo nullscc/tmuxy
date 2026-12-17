@@ -83,11 +83,15 @@ function gridOffset(
   scrollEl: HTMLDivElement | null,
   contentEl: HTMLDivElement | null,
   charHeight: number,
+  displayScale: number,
 ): { x: number; y: number } | null {
   const rect = getGridRect(scrollEl, contentEl);
   if (!rect) return null;
   const subLineOffset = scrollEl ? scrollEl.scrollTop % charHeight : 0;
-  return { x: e.clientX - rect.left, y: e.clientY - rect.top + subLineOffset };
+  return {
+    x: (e.clientX - rect.left) / displayScale,
+    y: (e.clientY - rect.top) / displayScale + subLineOffset,
+  };
 }
 
 // Y is not clamped: a row above or below the grid starts the drag's auto-scroll.
@@ -97,8 +101,9 @@ export function clientToCell(
   contentEl: HTMLDivElement | null,
   charWidth: number,
   charHeight: number,
+  displayScale = 1,
 ): { x: number; y: number } {
-  const offset = gridOffset(e, scrollEl, contentEl, charHeight);
+  const offset = gridOffset(e, scrollEl, contentEl, charHeight, displayScale);
   if (!offset) return { x: 0, y: 0 };
   return {
     x: Math.max(0, wholeCells(offset.x, charWidth)),
@@ -121,10 +126,11 @@ export function reportPosition(
   charHeight: number,
   pixels: boolean,
   announced = '',
+  displayScale = 1,
 ): ReportPosition {
   if (pixels) {
     const offset = scaleToAnnounced(
-      gridOffset(e, scrollEl, contentEl, charHeight) ?? { x: 0, y: 0 },
+      gridOffset(e, scrollEl, contentEl, charHeight, displayScale) ?? { x: 0, y: 0 },
       { width: charWidth, height: charHeight },
       announced,
     );
@@ -133,7 +139,7 @@ export function reportPosition(
       y: Math.max(1, Math.floor(offset.y) + 1),
     };
   }
-  const cell = clientToCell(e, scrollEl, contentEl, charWidth, charHeight);
+  const cell = clientToCell(e, scrollEl, contentEl, charWidth, charHeight, displayScale);
   return { x: cell.x + 1, y: Math.max(1, cell.y + 1) };
 }
 

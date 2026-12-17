@@ -145,6 +145,8 @@ export function TerminalPane({ paneId, chrome = 'header', isActive, cellSize }: 
     charHeight,
     alternateOn: pane?.alternateOn ?? false,
     mouseAnyFlag: pane?.mouseAnyFlag ?? false,
+    mousePixelsFlag: pane?.mousePixelsFlag ?? false,
+    announcedCell,
     scrollRef,
     contentRef,
     send,

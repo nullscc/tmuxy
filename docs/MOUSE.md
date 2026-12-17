@@ -44,8 +44,8 @@ program in the pane gets cells unless it asks for pixels itself.
 
 ## What the UI sends
 
-The handlers are `components/terminal/usePaneMouse.ts` and
-`paneMouseHelpers.ts`; the wheel goes through `scrollUtils.ts`.
+The handlers are `components/terminal/usePaneMouse.ts`, `paneMouseHelpers.ts`,
+and `usePaneTouch.ts`; wheel reports go through `scrollUtils.ts`.
 
 | Event                                    | Report                                      |
 | ---------------------------------------- | ------------------------------------------- |
@@ -61,6 +61,11 @@ grid (the scroll container, inside the pane's padding), rounded down, plus 1,
 never below 1 (`reportPosition`). The unit is the CSS pixel, the same unit
 the cell size is measured in, so a program that knows the cell size can turn
 a pixel into a cell.
+
+On a phone, a vertical drag in a mouse-tracking program sends wheel reports
+at the cell or pixel where the finger first touched, so the whole drag stays
+with that part of the app. The phone's picture zoom changes the displayed
+geometry, not the coordinates the program receives.
 
 **How often.** In cells, a hover report goes only when the cell changes. In
 pixels the position changes on nearly every pointer event, so motion, hover
@@ -136,5 +141,5 @@ two clients, and `usePaneMouseReports.test.tsx` the scaling.
 ## Not sent
 
 - Modifier bits (shift, alt, ctrl) on a report.
-- Touch: a tap or a swipe on a phone is not turned into reports
-  (`usePaneTouch.ts`).
+- Touch taps and sideways tab gestures are handled by the UI, not sent as
+  mouse press, release, or motion reports.

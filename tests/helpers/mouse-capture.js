@@ -7,8 +7,9 @@
 
 const fs = require('fs');
 const path = require('path');
-const { focusPage, waitForCondition } = require('./browser');
+const { focusPage, waitForCondition, waitForKeyboardFocus } = require('./browser');
 const { typeInTerminal, pressEnter } = require('./keyboard');
+const { typeOnVirtualKeyboard } = require('./phone');
 const { getTerminalText } = require('./pane-ops');
 const { getCellSize } = require('./cell-grid');
 
@@ -43,14 +44,23 @@ function describePaneCommands(ctx) {
  * `modes` replaces the script's default mouse modes (1000, 1002, 1006), as
  * DEC private mode numbers: `[1003, 1006, 1016]` asks for every move, in
  * pixels.
+ *
+ * `touch` types into the keyboard the test has already opened by tapping.
+ * Clicking the pane before typing would take that keyboard's focus away.
  */
-async function startMouseCapture(ctx, { terminal, modes } = {}) {
+async function startMouseCapture(ctx, { terminal, modes, touch = false } = {}) {
   try {
     fs.unlinkSync(MOUSE_LOG);
   } catch {}
-  if (!terminal) await focusPage(ctx.page);
   const modeArg = modes ? ` --modes ${modes.join(',')}` : '';
-  await typeInTerminal(ctx.page, `python3 ${MOUSE_CAPTURE_SCRIPT}${modeArg}`, { target: terminal });
+  const command = `python3 ${MOUSE_CAPTURE_SCRIPT}${modeArg}`;
+  if (touch) {
+    await waitForKeyboardFocus(ctx.page);
+    await typeOnVirtualKeyboard(ctx.page, command);
+  } else {
+    if (!terminal) await focusPage(ctx.page);
+    await typeInTerminal(ctx.page, command, { target: terminal });
+  }
   await pressEnter(ctx.page);
   // The log file says READY before the raw-mode screen may have drawn it.
   await waitForCondition(
