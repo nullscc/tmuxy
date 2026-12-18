@@ -178,7 +178,7 @@ items = [
   "core.phone.key.esc",
   "core.phone.key.tab",
   "core.phone.key.ctrl",
-  "core.phone.key.alt",
+  "core.phone.key.shift",
   "core.phone.key.prefix",
   "core.phone.key.keyboard",
   "core.phone.key.left",
@@ -776,6 +776,12 @@ kind = "action"
 title = "alt"
 action = "core.keys.latch"
 args = { modifier = "alt" }
+
+[items."core.phone.key.shift"]
+kind = "action"
+title = "shift"
+action = "core.keys.latch"
+args = { modifier = "shift" }
 
 [items."core.phone.key.prefix"]
 kind = "action"

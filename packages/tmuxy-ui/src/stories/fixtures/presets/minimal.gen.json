@@ -90,7 +90,7 @@
       "core.phone.key.esc",
       "core.phone.key.tab",
       "core.phone.key.ctrl",
-      "core.phone.key.alt",
+      "core.phone.key.shift",
       "core.phone.key.prefix",
       "core.phone.key.keyboard",
       "core.phone.key.left",
@@ -483,6 +483,14 @@
       "action": "core.keys.send",
       "args": {
         "key": "ArrowRight"
+      }
+    },
+    "core.phone.key.shift": {
+      "kind": "action",
+      "title": "shift",
+      "action": "core.keys.latch",
+      "args": {
+        "modifier": "shift"
       }
     },
     "core.phone.key.tab": {

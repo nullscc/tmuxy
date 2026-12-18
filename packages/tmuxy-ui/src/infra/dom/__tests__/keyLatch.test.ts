@@ -26,9 +26,30 @@ describe('keyLatch', () => {
     tapModifier('ctrl');
     tapModifier('alt');
     tapModifier('alt');
-    expect(takeModifiers()).toEqual({ ctrlKey: true, altKey: true });
-    expect(getLatches()).toEqual({ ctrl: 'off', alt: 'locked' });
-    expect(takeModifiers()).toEqual({ ctrlKey: false, altKey: true });
+    expect(takeModifiers()).toEqual({ ctrlKey: true, altKey: true, shiftKey: false });
+    expect(getLatches()).toEqual({ ctrl: 'off', alt: 'locked', shift: 'off' });
+    expect(takeModifiers()).toEqual({ ctrlKey: false, altKey: true, shiftKey: false });
+  });
+
+  it('adds Shift to the next chord and resolves an ASCII letter like a physical key', () => {
+    const seen: KeyboardEvent[] = [];
+    const listen = (event: KeyboardEvent) => seen.push(event);
+    window.addEventListener('keydown', listen);
+    try {
+      tapModifier('shift');
+      tapModifier('alt');
+      pressKey('ArrowRight');
+      pressKey('ArrowRight');
+      tapModifier('shift');
+      pressKey('a');
+    } finally {
+      window.removeEventListener('keydown', listen);
+    }
+    expect(seen.map((event) => [event.key, event.shiftKey, event.altKey])).toEqual([
+      ['ArrowRight', true, true],
+      ['ArrowRight', false, false],
+      ['A', true, false],
+    ]);
   });
 
   it('presses the key on the window, carrying the latch, and tells the key row', () => {

@@ -4,7 +4,11 @@
  * keyboard path, and any other action runs as a bar's button does.
  */
 
-import { isCoreActionId, type PhoneKeyPress } from '../../domain/actions/registry';
+import {
+  isCoreActionId,
+  type PhoneKeyPress,
+  type PhoneModifier,
+} from '../../domain/actions/registry';
 import type { PhoneKey } from '../../domain/ui/phoneAreas';
 import { actionRun } from '../../machines/actionRuns';
 
@@ -38,13 +42,19 @@ const KEY_NAMES: Readonly<Record<string, string>> = {
   ArrowRight: 'Right',
 };
 
+const MODIFIER_NAMES: Record<PhoneModifier, string> = {
+  ctrl: 'Control',
+  alt: 'Alt',
+  shift: 'Shift',
+};
+
 /** A key's accessible name; the prefix's carries the bindings' prefix key. */
 export function rowKeyName(key: RowKey, prefixKey: string): string {
   switch (key.press?.kind) {
     case 'key':
       return KEY_NAMES[key.press.key] ?? key.press.key;
     case 'modifier':
-      return key.press.modifier === 'ctrl' ? 'Control' : 'Alt';
+      return MODIFIER_NAMES[key.press.modifier];
     case 'prefix':
       return `Prefix (${prefixKey})`;
     case 'keyboard':

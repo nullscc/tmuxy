@@ -1,5 +1,5 @@
 /**
- * The phone key row's ctrl and alt: a phone keyboard has neither, so a tap
+ * The phone key row's modifiers: a tap
  * latches one for the next key, and a second tap while latched locks it until
  * a third. The next key — from the key row or the phone's own keyboard —
  * takes whatever is latched or locked, and a latch (not a lock) lets go.
@@ -8,14 +8,16 @@
  * by the keyboard actor when the next key arrives.
  */
 
-export type Modifier = 'ctrl' | 'alt';
+import type { PhoneModifier } from '../../domain/actions/registry';
+
 export type LatchState = 'off' | 'latched' | 'locked';
 
-export type Latches = Readonly<Record<Modifier, LatchState>>;
+export type Latches = Readonly<Record<PhoneModifier, LatchState>>;
 
 const NEXT: Record<LatchState, LatchState> = { off: 'latched', latched: 'locked', locked: 'off' };
 
-let latches: Latches = { ctrl: 'off', alt: 'off' };
+const OFF: Latches = { ctrl: 'off', alt: 'off', shift: 'off' };
+let latches = OFF;
 const listeners = new Set<() => void>();
 
 function set(next: Latches): void {
@@ -34,7 +36,7 @@ export function getLatches(): Latches {
   return latches;
 }
 
-export function tapModifier(modifier: Modifier): void {
+export function tapModifier(modifier: PhoneModifier): void {
   set({ ...latches, [modifier]: NEXT[latches[modifier]] });
 }
 
@@ -42,19 +44,21 @@ export function tapModifier(modifier: Modifier): void {
  * The modifiers the next key carries, or null when none is on. Taking them
  * releases a latch; a lock stays.
  */
-export function takeModifiers(): { ctrlKey: boolean; altKey: boolean } | null {
+export function takeModifiers(): { ctrlKey: boolean; altKey: boolean; shiftKey: boolean } | null {
   const ctrlKey = latches.ctrl !== 'off';
   const altKey = latches.alt !== 'off';
-  if (!ctrlKey && !altKey) return null;
+  const shiftKey = latches.shift !== 'off';
+  if (!ctrlKey && !altKey && !shiftKey) return null;
   set({
     ctrl: latches.ctrl === 'latched' ? 'off' : latches.ctrl,
     alt: latches.alt === 'latched' ? 'off' : latches.alt,
+    shift: latches.shift === 'latched' ? 'off' : latches.shift,
   });
-  return { ctrlKey, altKey };
+  return { ctrlKey, altKey, shiftKey };
 }
 
 export function resetLatches(): void {
-  set({ ctrl: 'off', alt: 'off' });
+  set(OFF);
 }
 
 /**
@@ -64,16 +68,14 @@ export function resetLatches(): void {
  */
 export function pressKey(key: string): void {
   const modifiers = takeModifiers();
-  dispatchKeydown({
-    key,
-    ctrlKey: modifiers?.ctrlKey ?? false,
-    altKey: modifiers?.altKey ?? false,
-  });
+  // A physical keyboard's event.key already contains the uppercase letter.
+  const resolvedKey = modifiers?.shiftKey && /^[a-z]$/.test(key) ? key.toUpperCase() : key;
+  dispatchKeydown({ ...modifiers, key: resolvedKey });
 }
 
 /**
  * Press a chord as given — the prefix key from the bindings — with no latch
- * taken: it is a whole key of its own, not a key for ctrl or alt to colour.
+ * taken: it is a whole key of its own, not a key for a latched modifier to colour.
  */
 export function pressChord(init: KeyboardEventInit): void {
   dispatchKeydown(init);

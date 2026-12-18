@@ -130,8 +130,7 @@ export function setupImeClipboardAndFocusListeners(deps: ImeClipboardDeps) {
     if (!keys.enabled || keys.sessionMenuOpen || ownerIsDrawn(keys.owner)) return false;
     let text = claimTypedText(typed, deps.parent, keys);
     if (!text) return false;
-    const { ctrl, alt } = getLatches();
-    const latched = ctrl !== 'off' || alt !== 'off';
+    const latched = Object.values(getLatches()).some((state) => state !== 'off');
     if (latched) {
       const [first, ...rest] = [...text];
       if (first) pressKey(first);

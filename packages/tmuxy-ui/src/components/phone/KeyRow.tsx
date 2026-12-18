@@ -2,13 +2,13 @@
  * KeyRow — the keys a phone keyboard has no key for, in even rows of six
  * under the terminal, so each key is as wide as the screen allows. The keys
  * are the area `phone.keys` (`domain/ui/phoneAreas.ts`, `rowKeys.ts`): by
- * default esc, tab, ctrl, alt, the prefix, ⌨, the arrows, newline and the mic,
+ * default esc, tab, ctrl, shift, the prefix, ⌨, the arrows, newline and the mic,
  * each a `core.phone.key.*` item; an action the layout adds runs as a bar's
  * button does. An empty area draws no row.
  *
  * Each key is pressed through the keyboard path (`infra/dom/keyLatch` → a keydown
  * on the window), so the prefix, the bindings and copy mode treat it as a typed
- * key. ctrl and alt latch for the next key, from this row or the phone's own
+ * key. Modifiers latch for the next key, from this row or the phone's own
  * keyboard; a second tap locks them. The prefix key presses the prefix the
  * bindings name as one chord; a second tap while armed cancels it, as Escape does.
  * The mic listens until the speaker pauses and types what it heard into the

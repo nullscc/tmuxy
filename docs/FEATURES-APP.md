@@ -40,6 +40,7 @@ On macOS, use the usual Cmd+V to paste images.
 | D13 | Phone newline: send Alt+Enter to a multiline editor while ordinary Enter remains Return | the ⏎ toolbar key | — | — | — | no: keyboard input on the phone | — | `tests/12-touch-keys-newline.test.js › tapping ⏎ sends Alt+Enter in both terminal modes; physical Enter still sends Return` |
 | D14 | The phone toolbar stays fully visible and tappable with or without the keyboard; only the genuine home-indicator inset is reserved when the keyboard is down | open and close the keyboard | — | — | — | no: the phone’s own screen | — | `tests/12-touch-keyboard-edge.test.js › the bottom of the keys stays visible and tappable with or without the keyboard` |
 | D15 | Magnify the phone terminal picture 2× without resizing its tmux window; pan it and reset the zoom from the same menu | tap Zoom or Reset; drag sideways | `phone-toggle-zoom` | — | — | no: local picture scaling | — | `tests/12-touch-gestures.test.js › the zoom menu enlarges without resizing tmux; a finger pans, selects a word, and switches tabs` |
+| D16 | Phone Shift sends modified arrows without hiding the keyboard | tap Shift then an arrow; twice to lock | — | — | — | no: phone input | `phone.keys` | `tests/12-touch-keys-shift.test.js › tapping and locking Shift sends modified arrows without losing keyboard focus` |
 
 ## Agents and the CLI
 

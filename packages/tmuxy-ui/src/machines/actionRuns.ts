@@ -150,10 +150,13 @@ const RUNS: Record<Exclude<CoreActionId, OpActionId>, RunBuilder> = {
   })),
   'core.keys.toggle': send({ type: 'TOGGLE_KEYS_VIEW' }),
   'core.keys.send': phoneKey((a) => ({ kind: 'key', key: argString(a, 'key') })),
-  'core.keys.latch': phoneKey((a) => ({
-    kind: 'modifier',
-    modifier: argString(a, 'modifier') === 'alt' ? 'alt' : 'ctrl',
-  })),
+  'core.keys.latch': phoneKey((a) => {
+    const modifier = argString(a, 'modifier');
+    return {
+      kind: 'modifier',
+      modifier: modifier === 'alt' || modifier === 'shift' ? modifier : 'ctrl',
+    };
+  }),
   'core.keys.prefix': phoneKey(() => ({ kind: 'prefix' })),
   'core.keys.keyboard': phoneKey(() => ({ kind: 'keyboard' })),
   'core.keys.dictate': phoneKey(() => ({ kind: 'mic' })),

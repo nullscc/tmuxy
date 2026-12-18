@@ -35,14 +35,16 @@ export type ActionArgs = Readonly<Record<string, string | number | boolean | und
 /** View > Profiles' dialogs: a name to type, or a delete to confirm. */
 export type ProfileDialogKind = 'new' | 'duplicate' | 'rename' | 'delete';
 
+export type PhoneModifier = 'ctrl' | 'alt' | 'shift';
+
 /**
  * What a key of the phone's key row presses (`phone.keys`): a key as the
- * keyboard would type it, a latch of ctrl or alt for the next key, the
+ * keyboard would type it, a modifier latch for the next key, the
  * bindings' prefix, the phone's keyboard, or dictation.
  */
 export type PhoneKeyPress =
   | { kind: 'key'; key: string }
-  | { kind: 'modifier'; modifier: 'ctrl' | 'alt' }
+  | { kind: 'modifier'; modifier: PhoneModifier }
   | { kind: 'prefix' }
   | { kind: 'keyboard' }
   | { kind: 'mic' };

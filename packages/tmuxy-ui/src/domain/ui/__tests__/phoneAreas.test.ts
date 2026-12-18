@@ -61,13 +61,13 @@ describe('phone.bottom', () => {
 });
 
 describe('phone.keys', () => {
-  test('the defaults are the twelve keys, in the order the row always had', () => {
+  test('the defaults are twelve keys with Shift next to Control', () => {
     const keys = rowKeys(phoneKeys(DEFAULT_UI_LAYOUT));
     expect(keys.map((k) => k.label)).toEqual([
       'esc',
       'tab',
       'ctrl',
-      'alt',
+      'shift',
       'prefix',
       '⌨',
       '←',
@@ -96,7 +96,7 @@ describe('phone.keys', () => {
       'Escape',
       'Tab',
       'Control',
-      'Alt',
+      'Shift',
       'Prefix (C-a)',
       'Toggle keyboard (hold to write and send)',
     ]);
@@ -135,6 +135,10 @@ describe('the phone areas in Customize', () => {
     const keys = customizeArea(DEFAULT_UI_LAYOUT, 'phone.keys');
     expect(keys.rows).toHaveLength(12);
     expect(ids(keys.unplaced), 'any action can be a key').toContain('core.pane.zoom');
+    expect(ids(keys.unplaced), 'Alt can still be added').toContain('core.phone.key.alt');
+    const [alt] = rowKeys(phoneKeys(layoutWith({ 'phone.keys': ['core.phone.key.alt'] })));
+    expect(alt.press).toEqual({ kind: 'modifier', modifier: 'alt' });
+    expect(rowKeyName(alt, 'C-a')).toBe('Alt');
     expect(moveTargets(DEFAULT_UI_LAYOUT, 'phone.keys', 'core.phone.key.esc')).toEqual([]);
     expect(moveTargets(DEFAULT_UI_LAYOUT, 'status.right', 'core.phone.key.esc')).toEqual([
       'phone.keys',
